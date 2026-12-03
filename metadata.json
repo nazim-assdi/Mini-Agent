@@ -1,0 +1,6 @@
+{
+  "name": "OmniAgent AI",
+  "description": "Autonomous multi-platform personal & business command center for YouTube, Facebook Pages & Ads, LinkedIn, WhatsApp Business, and Telegram powered by Gemini Function Calling.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

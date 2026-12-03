@@ -1,0 +1,2298 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bot,
+  Braces,
+  Briefcase,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Code2,
+  Copy,
+  Database,
+  Download,
+  GitBranch,
+  GitMerge,
+  Globe,
+  GripVertical,
+  Loader2,
+  Megaphone,
+  Menu,
+  MessageSquare,
+  MousePointerClick,
+  Pause,
+  Pencil,
+  Pin,
+  PinOff,
+  Play,
+  Plus,
+  Save,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Shuffle,
+  SlidersHorizontal,
+  Sparkles,
+  Tags,
+  Timer,
+  Trash2,
+  Upload,
+  Video,
+  Webhook,
+  X,
+} from 'lucide-react';
+import type {
+  DashboardSnapshot,
+  NodeExecutionOutput,
+  WorkflowEdge,
+  WorkflowGraph,
+  WorkflowNodeData,
+  WorkflowNodeKind,
+} from '../types/omniagent';
+import {
+  canConnectNodes,
+  layoutWorkflowNodes,
+  toN8nWorkflowJson,
+  WORKFLOW_NODE_CATALOG,
+} from '../../server/workflowEngine';
+import type { NavTab } from './Sidebar';
+
+interface WorkflowStudioViewProps {
+  snapshot: DashboardSnapshot;
+  onRefreshSnapshot: (next: DashboardSnapshot) => void;
+  onNavigate: (tab: NavTab) => void;
+  onOpenMobileMenu?: () => void;
+  requestedWorkflowId?: string | null;
+  onClearRequestedWorkflow?: () => void;
+}
+
+const NODE_WIDTH = 228;
+const NODE_HEIGHT = 96;
+
+function isBranchingNode(kind: WorkflowNodeKind): boolean {
+  return kind === 'guardrail_if' || kind === 'switch_router';
+}
+
+function getOutputPortCoords(
+  node: WorkflowNodeData,
+  handle: 'main' | 'true' | 'false' = 'main'
+): { x: number; y: number } {
+  const x = node.position.x + NODE_WIDTH;
+  if (isBranchingNode(node.kind)) {
+    return {
+      x,
+      y: handle === 'false' ? node.position.y + NODE_HEIGHT - 24 : node.position.y + 28,
+    };
+  }
+  return { x, y: node.position.y + NODE_HEIGHT / 2 };
+}
+
+function getNodeIcon(kind: WorkflowNodeKind) {
+  switch (kind) {
+    case 'manual_trigger':
+      return <MousePointerClick className="w-4 h-4 text-amber-400" />;
+    case 'webhook_trigger':
+      return <Webhook className="w-4 h-4 text-amber-400" />;
+    case 'telegram_trigger':
+    case 'telegram_notify':
+      return <Send className="w-4 h-4 text-sky-400" />;
+    case 'cron_trigger':
+      return <Clock className="w-4 h-4 text-amber-400" />;
+    case 'whatsapp_trigger':
+    case 'whatsapp_reply':
+      return <MessageSquare className="w-4 h-4 text-emerald-400" />;
+    case 'gemini_ai_agent':
+      return <Bot className="w-4 h-4 text-blue-400" />;
+    case 'ai_classifier':
+      return <Tags className="w-4 h-4 text-blue-400" />;
+    case 'ai_extractor':
+      return <Braces className="w-4 h-4 text-blue-400" />;
+    case 'rag_lookup':
+      return <Database className="w-4 h-4 text-blue-400" />;
+    case 'set_fields':
+      return <SlidersHorizontal className="w-4 h-4 text-emerald-400" />;
+    case 'code_js':
+      return <Code2 className="w-4 h-4 text-emerald-400" />;
+    case 'merge_items':
+      return <GitMerge className="w-4 h-4 text-emerald-400" />;
+    case 'guardrail_if':
+      return <GitBranch className="w-4 h-4 text-emerald-400" />;
+    case 'switch_router':
+      return <Shuffle className="w-4 h-4 text-emerald-400" />;
+    case 'wait_delay':
+      return <Timer className="w-4 h-4 text-slate-300" />;
+    case 'hitl_approval':
+      return <ShieldCheck className="w-4 h-4 text-amber-400" />;
+    case 'youtube_upload':
+      return <Video className="w-4 h-4 text-rose-400" />;
+    case 'facebook_post':
+    case 'meta_ad_campaign':
+      return <Megaphone className="w-4 h-4 text-blue-400" />;
+    case 'linkedin_post':
+    case 'linkedin_easy_apply':
+      return <Briefcase className="w-4 h-4 text-sky-400" />;
+    case 'http_request':
+      return <Globe className="w-4 h-4 text-slate-300" />;
+  }
+}
+
+function getCategoryLabel(category: WorkflowNodeData['category']): string {
+  switch (category) {
+    case 'trigger':
+      return 'Trigger';
+    case 'ai':
+      return 'AI Node';
+    case 'logic':
+      return 'Flow & Logic';
+    case 'action':
+      return 'Action';
+  }
+}
+
+export function WorkflowStudioView({
+  snapshot,
+  onRefreshSnapshot,
+  onNavigate,
+  onOpenMobileMenu,
+  requestedWorkflowId,
+  onClearRequestedWorkflow,
+}: WorkflowStudioViewProps) {
+  const graphs = snapshot.workflowGraphs ?? [];
+  const [activeGraphId, setActiveGraphId] = useState<string>(graphs[0]?.id ?? '');
+  const [draftGraph, setDraftGraph] = useState<WorkflowGraph | null>(graphs[0] ?? null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [connectingFrom, setConnectingFrom] = useState<{
+    nodeId: string;
+    sourceHandle: 'main' | 'true' | 'false';
+  } | null>(null);
+  const [cursorWorldPos, setCursorWorldPos] = useState<{ x: number; y: number } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [flowMenuOpen, setFlowMenuOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [executingNodeId, setExecutingNodeId] = useState<string | null>(null);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [copiedJson, setCopiedJson] = useState(false);
+  const [canvasZoom, setCanvasZoom] = useState<number>(1);
+  const [canvasPan, setCanvasPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [barPos, setBarPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDraggingBar, setIsDraggingBar] = useState(false);
+  const [barScrollX, setBarScrollX] = useState<number>(0);
+  const [inspectorIoTab, setInspectorIoTab] = useState<'output' | 'input'>('output');
+
+  const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  const barHeaderRef = useRef<HTMLElement | null>(null);
+  const barViewportRef = useRef<HTMLDivElement | null>(null);
+  const barTrackRef = useRef<HTMLDivElement | null>(null);
+  const canvasZoomRef = useRef(canvasZoom);
+  const canvasPanRef = useRef(canvasPan);
+  canvasZoomRef.current = canvasZoom;
+  canvasPanRef.current = canvasPan;
+
+  const dragStateRef = useRef<{
+    nodeId: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const panStateRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const barDragRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const barTrackPanRef = useRef<{
+    startClientX: number;
+    origScrollX: number;
+    moved: boolean;
+  } | null>(null);
+
+  const suppressBarClickRef = useRef(false);
+
+  const initialFitDoneRef = useRef(false);
+
+  useEffect(() => {
+    if (requestedWorkflowId) {
+      const target = graphs.find((g) => g.id === requestedWorkflowId);
+      if (target) {
+        setActiveGraphId(target.id);
+        setDraftGraph(target);
+        setSelectedNodeId(null);
+        setSelectedEdgeId(null);
+        fitWorkflowToView(target);
+      }
+      onClearRequestedWorkflow?.();
+    }
+  }, [requestedWorkflowId, graphs, onClearRequestedWorkflow]);
+
+  useEffect(() => {
+    const found = graphs.find((g) => g.id === activeGraphId) ?? graphs[0] ?? null;
+    if (found) {
+      setDraftGraph(found);
+      if (!initialFitDoneRef.current) {
+        initialFitDoneRef.current = true;
+        requestAnimationFrame(() => fitWorkflowToView(found));
+      }
+      if (selectedNodeId && !found.nodes.some((n) => n.id === selectedNodeId)) {
+        setSelectedNodeId(null);
+      }
+      if (selectedEdgeId && !found.edges.some((e) => e.id === selectedEdgeId)) {
+        setSelectedEdgeId(null);
+      }
+    }
+  }, [activeGraphId, snapshot.workflowGraphs]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        setConnectingFrom(null);
+        setCursorWorldPos(null);
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedEdgeId) {
+          e.preventDefault();
+          removeEdge(selectedEdgeId);
+          setSelectedEdgeId(null);
+        } else if (selectedNodeId) {
+          e.preventDefault();
+          deleteSelectedNode();
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  useEffect(() => {
+    const el = canvasViewportRef.current;
+    if (!el) return;
+
+    function handleWheel(e: WheelEvent) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const rect = el!.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        const prevZoom = canvasZoomRef.current;
+        const prevPan = canvasPanRef.current;
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        const nextZoom = Number(Math.min(1.75, Math.max(0.35, prevZoom * factor)).toFixed(2));
+        const worldX = (mouseX - prevPan.x) / prevZoom;
+        const worldY = (mouseY - prevPan.y) / prevZoom;
+        setCanvasZoom(nextZoom);
+        setCanvasPan({
+          x: Math.round(mouseX - worldX * nextZoom),
+          y: Math.round(mouseY - worldY * nextZoom),
+        });
+      } else {
+        setCanvasPan((prev) => ({
+          x: Math.round(prev.x - e.deltaX),
+          y: Math.round(prev.y - e.deltaY),
+        }));
+      }
+    }
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  function clampBarScroll(nextX: number): number {
+    const vpW = barViewportRef.current?.clientWidth ?? 0;
+    const trackW = barTrackRef.current?.scrollWidth ?? 0;
+    const minScroll = Math.min(0, vpW - trackW);
+    return Math.round(Math.min(0, Math.max(minScroll, nextX)));
+  }
+
+  function clampBarPos(nextPos: { x: number; y: number }): { x: number; y: number } {
+    const rect = canvasViewportRef.current?.getBoundingClientRect();
+    const barW = barHeaderRef.current?.offsetWidth ?? 900;
+    const barH = barHeaderRef.current?.offsetHeight ?? 48;
+    const maxDx = rect ? Math.max(0, (rect.width - barW) / 2 - 12) : 120;
+    const maxDy = rect ? Math.max(0, rect.height - barH - 24) : 520;
+    return {
+      x: Math.round(Math.min(maxDx, Math.max(-maxDx, nextPos.x))),
+      y: Math.round(Math.min(maxDy, Math.max(0, nextPos.y))),
+    };
+  }
+
+  useEffect(() => {
+    const vp = barViewportRef.current;
+    if (!vp) return;
+
+    function handleBarWheel(e: WheelEvent) {
+      const vpW = barViewportRef.current?.clientWidth ?? 0;
+      const trackW = barTrackRef.current?.scrollWidth ?? 0;
+      if (trackW <= vpW) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      setBarScrollX((prev) => clampBarScroll(prev - delta));
+    }
+
+    function handleResize() {
+      setBarScrollX((prev) => clampBarScroll(prev));
+      setBarPos((prev) => clampBarPos(prev));
+    }
+
+    vp.addEventListener('wheel', handleBarWheel, { passive: false });
+    window.addEventListener('resize', handleResize);
+    return () => {
+      vp.removeEventListener('wheel', handleBarWheel);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    function onWinPointerMove(e: PointerEvent) {
+      const bd = barDragRef.current;
+      if (bd) {
+        const dx = e.clientX - bd.startClientX;
+        const dy = e.clientY - bd.startClientY;
+        setBarPos(clampBarPos({ x: bd.origX + dx, y: bd.origY + dy }));
+        return;
+      }
+
+      const tp = barTrackPanRef.current;
+      if (tp) {
+        const dx = e.clientX - tp.startClientX;
+        if (Math.abs(dx) > 5) {
+          tp.moved = true;
+          suppressBarClickRef.current = true;
+        }
+        if (tp.moved) {
+          setBarScrollX(clampBarScroll(tp.origScrollX + dx));
+        }
+      }
+    }
+
+    function onWinPointerUp() {
+      if (barDragRef.current) {
+        barDragRef.current = null;
+        setIsDraggingBar(false);
+      }
+      if (barTrackPanRef.current) {
+        barTrackPanRef.current = null;
+        setTimeout(() => {
+          suppressBarClickRef.current = false;
+        }, 0);
+      }
+    }
+
+    window.addEventListener('pointermove', onWinPointerMove);
+    window.addEventListener('pointerup', onWinPointerUp);
+    window.addEventListener('pointercancel', onWinPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onWinPointerMove);
+      window.removeEventListener('pointerup', onWinPointerUp);
+      window.removeEventListener('pointercancel', onWinPointerUp);
+    };
+  }, []);
+
+  function fitWorkflowToView(targetGraph?: WorkflowGraph | null) {
+    const g = targetGraph ?? draftGraph;
+    if (!g || g.nodes.length === 0) {
+      setCanvasZoom(1);
+      setCanvasPan({ x: 0, y: 0 });
+      return;
+    }
+    const rect = canvasViewportRef.current?.getBoundingClientRect();
+    const vw = rect?.width || 1100;
+    const vh = rect?.height || 640;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of g.nodes) {
+      minX = Math.min(minX, n.position.x);
+      minY = Math.min(minY, n.position.y);
+      maxX = Math.max(maxX, n.position.x + NODE_WIDTH);
+      maxY = Math.max(maxY, n.position.y + NODE_HEIGHT);
+    }
+    const boxW = Math.max(NODE_WIDTH, maxX - minX);
+    const boxH = Math.max(NODE_HEIGHT, maxY - minY);
+    const nextZoom = Number(
+      Math.min(1, Math.max(0.45, Math.min((vw - 120) / boxW, (vh - 120) / boxH))).toFixed(2)
+    );
+    setCanvasZoom(nextZoom);
+    setCanvasPan({
+      x: Math.round((vw - boxW * nextZoom) / 2 - minX * nextZoom),
+      y: Math.round((vh - boxH * nextZoom) / 2 - minY * nextZoom),
+    });
+  }
+
+  function stepZoom(delta: number) {
+    const rect = canvasViewportRef.current?.getBoundingClientRect();
+    const cx = (rect?.width ?? 1000) / 2;
+    const cy = (rect?.height ?? 600) / 2;
+    const prevZoom = canvasZoom;
+    const nextZoom = Number(Math.min(1.75, Math.max(0.35, prevZoom + delta)).toFixed(2));
+    const worldX = (cx - canvasPan.x) / prevZoom;
+    const worldY = (cy - canvasPan.y) / prevZoom;
+    setCanvasZoom(nextZoom);
+    setCanvasPan({
+      x: Math.round(cx - worldX * nextZoom),
+      y: Math.round(cy - worldY * nextZoom),
+    });
+  }
+
+  function selectWorkflow(id: string) {
+    setActiveGraphId(id);
+    setConnectingFrom(null);
+    setCursorWorldPos(null);
+    setSelectedEdgeId(null);
+    setStatusNotice(null);
+    const next = graphs.find((g) => g.id === id) ?? null;
+    setDraftGraph(next);
+    setSelectedNodeId(null);
+    fitWorkflowToView(next);
+  }
+
+  function addNodeToCanvas(kind: WorkflowNodeKind) {
+    if (!draftGraph) return;
+    const entry = WORKFLOW_NODE_CATALOG.find((c) => c.kind === kind);
+    if (!entry) return;
+
+    const anchorNode =
+      (selectedNodeId ? draftGraph.nodes.find((n) => n.id === selectedNodeId) : null) ??
+      draftGraph.nodes[draftGraph.nodes.length - 1] ??
+      null;
+    const nextX = anchorNode ? anchorNode.position.x + 280 : 80;
+    const nextY = anchorNode ? anchorNode.position.y : 180;
+
+    const idx = draftGraph.nodes.length;
+    const newNode: WorkflowNodeData = {
+      id: `n_${Date.now().toString(36)}_${idx}`,
+      kind: entry.kind,
+      category: entry.category,
+      label: entry.label,
+      subtitle: entry.defaultSubtitle,
+      position: { x: nextX, y: nextY },
+      config: { ...entry.defaultConfig },
+    };
+
+    const nextEdges = [...draftGraph.edges];
+    if (selectedNodeId && draftGraph.nodes.some((n) => n.id === selectedNodeId)) {
+      const parentNode = draftGraph.nodes.find((n) => n.id === selectedNodeId);
+      const sourceHandle: WorkflowEdge['sourceHandle'] =
+        parentNode && isBranchingNode(parentNode.kind) ? 'true' : 'main';
+      const check = canConnectNodes(selectedNodeId, newNode.id, nextEdges, sourceHandle);
+      if (check.valid) {
+        nextEdges.push({
+          id: `e_${Date.now().toString(36)}`,
+          source: selectedNodeId,
+          target: newNode.id,
+          sourceHandle,
+        });
+      }
+    }
+
+    setDraftGraph({
+      ...draftGraph,
+      nodes: [...draftGraph.nodes, newNode],
+      edges: nextEdges,
+    });
+    setSelectedNodeId(newNode.id);
+    setSelectedEdgeId(null);
+    setPaletteOpen(false);
+    setStatusNotice({ type: 'ok', text: `Added "${entry.label}" node to canvas.` });
+  }
+
+  function handleStartConnect(
+    node: WorkflowNodeData,
+    sourceHandle: 'main' | 'true' | 'false'
+  ) {
+    if (
+      connectingFrom &&
+      connectingFrom.nodeId === node.id &&
+      connectingFrom.sourceHandle === sourceHandle
+    ) {
+      setConnectingFrom(null);
+      setCursorWorldPos(null);
+      return;
+    }
+    setConnectingFrom({ nodeId: node.id, sourceHandle });
+    setCursorWorldPos(getOutputPortCoords(node, sourceHandle));
+  }
+
+  function handlePortConnect(targetNodeId: string) {
+    if (!draftGraph || !connectingFrom) return;
+    if (connectingFrom.nodeId === targetNodeId) {
+      setConnectingFrom(null);
+      setCursorWorldPos(null);
+      return;
+    }
+    const check = canConnectNodes(
+      connectingFrom.nodeId,
+      targetNodeId,
+      draftGraph.edges,
+      connectingFrom.sourceHandle
+    );
+    if (!check.valid) {
+      setStatusNotice({ type: 'err', text: check.reason || 'Invalid connection.' });
+      setConnectingFrom(null);
+      setCursorWorldPos(null);
+      return;
+    }
+    const newEdge: WorkflowEdge = {
+      id: `e_${Date.now().toString(36)}`,
+      source: connectingFrom.nodeId,
+      target: targetNodeId,
+      sourceHandle: connectingFrom.sourceHandle,
+    };
+    setDraftGraph({
+      ...draftGraph,
+      edges: [...draftGraph.edges, newEdge],
+    });
+    setConnectingFrom(null);
+    setCursorWorldPos(null);
+    setStatusNotice(null);
+  }
+
+  function removeEdge(edgeId: string) {
+    if (!draftGraph) return;
+    setDraftGraph({
+      ...draftGraph,
+      edges: draftGraph.edges.filter((e) => e.id !== edgeId),
+    });
+    if (selectedEdgeId === edgeId) {
+      setSelectedEdgeId(null);
+    }
+  }
+
+  function deleteSelectedNode() {
+    if (!draftGraph || !selectedNodeId) return;
+    const remainingNodes = draftGraph.nodes.filter((n) => n.id !== selectedNodeId);
+    const remainingEdges = draftGraph.edges.filter(
+      (e) => e.source !== selectedNodeId && e.target !== selectedNodeId
+    );
+    setDraftGraph({
+      ...draftGraph,
+      nodes: remainingNodes,
+      edges: remainingEdges,
+    });
+    setSelectedNodeId(remainingNodes[0]?.id ?? null);
+  }
+
+  function updateSelectedNode(patch: Partial<WorkflowNodeData>) {
+    if (!draftGraph || !selectedNodeId) return;
+    setDraftGraph({
+      ...draftGraph,
+      nodes: draftGraph.nodes.map((n) =>
+        n.id === selectedNodeId ? { ...n, ...patch } : n
+      ),
+    });
+  }
+
+  function updateSelectedNodeConfig(key: string, rawVal: string | boolean) {
+    if (!draftGraph || !selectedNodeId) return;
+    const node = draftGraph.nodes.find((n) => n.id === selectedNodeId);
+    if (!node) return;
+    const existingVal = node.config[key];
+    let parsed: string | number | boolean = rawVal;
+    if (typeof existingVal === 'boolean') {
+      parsed = typeof rawVal === 'boolean' ? rawVal : rawVal === 'true';
+    } else if (typeof existingVal === 'number') {
+      const n = Number(rawVal);
+      parsed = Number.isFinite(n) ? n : 0;
+    } else {
+      parsed = String(rawVal);
+    }
+    updateSelectedNode({
+      config: {
+        ...node.config,
+        [key]: parsed,
+      },
+    });
+  }
+
+  function handleAutoLayout() {
+    if (!draftGraph) return;
+    setDraftGraph({
+      ...draftGraph,
+      nodes: layoutWorkflowNodes(draftGraph.nodes, draftGraph.edges),
+    });
+  }
+
+  async function persistGraph(graphToSave: WorkflowGraph): Promise<WorkflowGraph> {
+    const res = await fetch(`/api/workflow-graphs/${graphToSave.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(graphToSave),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to save workflow graph.');
+    }
+    onRefreshSnapshot(data.snapshot);
+    return data.workflowGraph as WorkflowGraph;
+  }
+
+  async function handleSaveGraph() {
+    if (!draftGraph) return;
+    setSaving(true);
+    setStatusNotice(null);
+    try {
+      await persistGraph(draftGraph);
+      setStatusNotice({ type: 'ok', text: 'Workflow graph saved.' });
+    } catch (err) {
+      setStatusNotice({ type: 'err', text: err instanceof Error ? err.message : 'Save failed.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateBlankWorkflow() {
+    setFlowMenuOpen(false);
+    setStatusNotice(null);
+    const blank: Partial<WorkflowGraph> = {
+      name: `Custom Flow ${graphs.length + 1}`,
+      description: 'Visual n8n AI automation flow',
+      active: true,
+      nodes: [
+        {
+          id: 'n_start',
+          kind: 'webhook_trigger',
+          category: 'trigger',
+          label: 'Webhook Trigger',
+          subtitle: 'POST /api/hooks/custom-hook',
+          position: { x: 80, y: 180 },
+          config: { method: 'POST', path: 'custom-hook' },
+        },
+        {
+          id: 'n_agent',
+          kind: 'gemini_ai_agent',
+          category: 'ai',
+          label: 'AI Agent (Gemini 4)',
+          subtitle: 'Model: gemini-4-hydrogen',
+          position: { x: 370, y: 180 },
+          config: { model: 'gemini-4-hydrogen', systemPrompt: 'Process {{ $json.query }} cleanly.' },
+        },
+      ],
+      edges: [{ id: 'e_init', source: 'n_start', target: 'n_agent' }],
+    };
+
+    const res = await fetch('/api/workflow-graphs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(blank),
+    });
+    const data = await res.json();
+    if (res.ok && data.workflowGraph) {
+      onRefreshSnapshot(data.snapshot);
+      setActiveGraphId(data.workflowGraph.id);
+      setDraftGraph(data.workflowGraph);
+      setSelectedNodeId('n_start');
+    }
+  }
+
+  async function handleDuplicateWorkflow() {
+    if (!draftGraph) return;
+    setFlowMenuOpen(false);
+    setStatusNotice(null);
+    const res = await fetch(`/api/workflow-graphs/${draftGraph.id}/duplicate`, {
+      method: 'POST',
+    });
+    const data = await res.json();
+    if (res.ok && data.workflowGraph) {
+      onRefreshSnapshot(data.snapshot);
+      setActiveGraphId(data.workflowGraph.id);
+      setDraftGraph(data.workflowGraph);
+      setStatusNotice({ type: 'ok', text: `Duplicated as "${data.workflowGraph.name}".` });
+    } else {
+      setStatusNotice({ type: 'err', text: data.error || 'Duplicate failed.' });
+    }
+  }
+
+  async function handleDeleteWorkflow() {
+    if (!draftGraph || graphs.length <= 1) return;
+    setFlowMenuOpen(false);
+    setStatusNotice(null);
+    const deletedName = draftGraph.name;
+    const res = await fetch(`/api/workflow-graphs/${draftGraph.id}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (res.ok && data.snapshot) {
+      const nextGraphs = (data.snapshot as DashboardSnapshot).workflowGraphs;
+      onRefreshSnapshot(data.snapshot);
+      const nextId = nextGraphs[0]?.id ?? '';
+      setActiveGraphId(nextId);
+      setDraftGraph(nextGraphs[0] ?? null);
+      setSelectedNodeId(null);
+      setStatusNotice({ type: 'ok', text: `Deleted "${deletedName}".` });
+    } else {
+      setStatusNotice({ type: 'err', text: data.error || 'Delete failed.' });
+    }
+  }
+
+  async function handleRenameWorkflowSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draftGraph || !renameDraft.trim()) return;
+    const updated = { ...draftGraph, name: renameDraft.trim() };
+    try {
+      const saved = await persistGraph(updated);
+      setDraftGraph(saved);
+      setRenameModalOpen(false);
+      setStatusNotice({ type: 'ok', text: `Renamed workflow to "${saved.name}".` });
+    } catch (err) {
+      setStatusNotice({ type: 'err', text: err instanceof Error ? err.message : 'Rename failed.' });
+    }
+  }
+
+  async function handleImportWorkflowSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!importJsonText.trim() || importing) return;
+    setImporting(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/workflow-graphs/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workflowJson: importJsonText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Invalid n8n workflow JSON.');
+      onRefreshSnapshot(data.snapshot);
+      const imported = data.workflowGraph as WorkflowGraph;
+      setActiveGraphId(imported.id);
+      setDraftGraph(imported);
+      setSelectedNodeId(null);
+      setImportJsonText('');
+      setImportModalOpen(false);
+      setStatusNotice({
+        type: 'ok',
+        text: `Imported "${imported.name}" (${imported.nodes.length} nodes).`,
+      });
+    } catch (err) {
+      setStatusNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Import failed.',
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleGenerateAiWorkflow(e: React.FormEvent) {
+    e.preventDefault();
+    const prompt = aiPrompt.trim();
+    if (!prompt || generatingAi) return;
+    setGeneratingAi(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/workflow-graphs/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI workflow generation failed.');
+      onRefreshSnapshot(data.snapshot);
+      const next = data.workflowGraph as WorkflowGraph;
+      setActiveGraphId(next.id);
+      setDraftGraph(next);
+      setSelectedNodeId(null);
+      setAiPrompt('');
+      setAiPanelOpen(false);
+      setStatusNotice({
+        type: 'ok',
+        text: `Generated "${next.name}" with ${next.nodes.length} connected nodes.`,
+      });
+    } catch (err) {
+      setStatusNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to generate workflow.',
+      });
+    } finally {
+      setGeneratingAi(false);
+    }
+  }
+
+  async function handleExecuteWorkflow(triggerSource: 'manual' | 'schedule' = 'manual') {
+    if (!draftGraph || executing) return;
+    setExecuting(true);
+    setStatusNotice(null);
+    try {
+      const saved = await persistGraph(draftGraph);
+      const res = await fetch(`/api/workflow-graphs/${saved.id}/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          triggerInput: triggerSource === 'schedule' ? { scheduledManualTick: true } : { manualRun: true },
+          triggerSource,
+        }),
+      });
+      const data = await res.json();
+      if (data.snapshot) {
+        onRefreshSnapshot(data.snapshot);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Workflow execution failed.');
+      }
+      const executed = data.workflowGraph as WorkflowGraph;
+      setDraftGraph(executed);
+      const execStatus = executed.lastExecution?.status ?? 'Completed';
+      setStatusNotice({
+        type: execStatus === 'Blocked' ? 'err' : 'ok',
+        text:
+          execStatus === 'Awaiting Approval'
+            ? 'Workflow paused at HITL Approval Gate. Review in Approval Queue or Telegram.'
+            : execStatus === 'Blocked'
+              ? 'Workflow blocked by Max Spend Safety Guardrail.'
+              : `Workflow run completed (${Object.keys(executed.lastExecution?.nodeResults ?? {}).length} nodes).`,
+      });
+    } catch (err) {
+      setStatusNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Execution error.',
+      });
+    } finally {
+      setExecuting(false);
+    }
+  }
+
+  async function handleExecuteSingleNode(nodeId: string) {
+    if (!draftGraph || executingNodeId || executing) return;
+    setExecutingNodeId(nodeId);
+    setStatusNotice(null);
+    try {
+      const saved = await persistGraph(draftGraph);
+      const res = await fetch(`/api/workflow-graphs/${saved.id}/execute-node/${nodeId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ triggerInput: { stepTest: true } }),
+      });
+      const data = await res.json();
+      if (data.snapshot) {
+        onRefreshSnapshot(data.snapshot);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Step execution failed.');
+      }
+      const executed = data.workflowGraph as WorkflowGraph;
+      setDraftGraph(executed);
+      const nodeLabel = executed.nodes.find((n) => n.id === nodeId)?.label ?? 'Node';
+      setStatusNotice({
+        type: 'ok',
+        text: `Executed step "${nodeLabel}" cleanly.`,
+      });
+    } catch (err) {
+      setStatusNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Step execution error.',
+      });
+    } finally {
+      setExecutingNodeId(null);
+    }
+  }
+
+  async function handleTestWebhook(hookPathRaw: string) {
+    if (!draftGraph || testingWebhook) return;
+    setTestingWebhook(true);
+    setStatusNotice(null);
+    const cleanPath = hookPathRaw.replace(/^\/+/, '') || 'omniagent-trigger';
+    try {
+      const activeCopy = draftGraph.active ? draftGraph : { ...draftGraph, active: true };
+      await persistGraph(activeCopy);
+      const res = await fetch(`/api/hooks/${encodeURIComponent(cleanPath)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: 'Live webhook test event',
+          source: 'webhook-tester',
+          triggeredAt: new Date().toISOString(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Webhook call failed.');
+      if (data.snapshot) {
+        onRefreshSnapshot(data.snapshot);
+      }
+      setStatusNotice({
+        type: 'ok',
+        text: `Webhook POST /api/hooks/${cleanPath} triggered ${data.triggered} active workflow(s).`,
+      });
+    } catch (err) {
+      setStatusNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Webhook test failed.',
+      });
+    } finally {
+      setTestingWebhook(false);
+    }
+  }
+
+  function handlePointerDownNode(e: React.PointerEvent, node: WorkflowNodeData) {
+    e.stopPropagation();
+    if ((e.target as HTMLElement).closest('button')) return;
+    setSelectedNodeId(node.id);
+    setSelectedEdgeId(null);
+    dragStateRef.current = {
+      nodeId: node.id,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: node.position.x,
+      origY: node.position.y,
+    };
+  }
+
+  function handlePointerDownCanvas(e: React.PointerEvent) {
+    const target = e.target as HTMLElement;
+    if (
+      e.button !== 1 &&
+      (target.closest('[data-workflow-node="true"]') ||
+        target.closest('[data-workflow-edge="true"]'))
+    ) {
+      return;
+    }
+    panStateRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origPanX: canvasPan.x,
+      origPanY: canvasPan.y,
+      moved: false,
+    };
+    setIsPanning(true);
+  }
+
+  function handlePointerMoveCanvas(e: React.PointerEvent) {
+    if (connectingFrom) {
+      const rect = canvasViewportRef.current?.getBoundingClientRect();
+      if (rect) {
+        setCursorWorldPos({
+          x: Math.round((e.clientX - rect.left - canvasPan.x) / canvasZoom),
+          y: Math.round((e.clientY - rect.top - canvasPan.y) / canvasZoom),
+        });
+      }
+    }
+
+    const drag = dragStateRef.current;
+    if (drag && draftGraph) {
+      const dx = (e.clientX - drag.startClientX) / canvasZoom;
+      const dy = (e.clientY - drag.startClientY) / canvasZoom;
+      setDraftGraph({
+        ...draftGraph,
+        nodes: draftGraph.nodes.map((n) =>
+          n.id === drag.nodeId
+            ? {
+                ...n,
+                position: {
+                  x: Math.round(drag.origX + dx),
+                  y: Math.round(drag.origY + dy),
+                },
+              }
+            : n
+        ),
+      });
+      return;
+    }
+
+    const pan = panStateRef.current;
+    if (pan) {
+      const dx = e.clientX - pan.startClientX;
+      const dy = e.clientY - pan.startClientY;
+      if (Math.hypot(dx, dy) > 3) {
+        pan.moved = true;
+      }
+      setCanvasPan({
+        x: Math.round(pan.origPanX + dx),
+        y: Math.round(pan.origPanY + dy),
+      });
+    }
+  }
+
+  function handlePointerUpCanvas() {
+    if (panStateRef.current && !panStateRef.current.moved) {
+      setSelectedNodeId(null);
+      setSelectedEdgeId(null);
+      setConnectingFrom(null);
+      setCursorWorldPos(null);
+      setPaletteOpen(false);
+      setFlowMenuOpen(false);
+    }
+    dragStateRef.current = null;
+    panStateRef.current = null;
+    setIsPanning(false);
+  }
+
+  const selectedNode = draftGraph?.nodes.find((n) => n.id === selectedNodeId) ?? null;
+  const selectedNodeResult: NodeExecutionOutput | undefined = selectedNode
+    ? draftGraph?.lastExecution?.nodeResults?.[selectedNode.id]
+    : undefined;
+
+  const exportedJsonText = draftGraph
+    ? JSON.stringify(toN8nWorkflowJson(draftGraph), null, 2)
+    : '{}';
+
+  return (
+    <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B0F17]">
+      {/* Floating Draggable Scrollbar-Free Top Bar */}
+      <header
+        ref={barHeaderRef}
+        data-testid="workflow-topbar"
+        onPointerDown={(e) => e.stopPropagation()}
+        style={{
+          transform: `translate(calc(-50% + ${barPos.x}px), ${barPos.y}px)`,
+        }}
+        className="absolute top-3 left-1/2 z-30 w-fit max-w-[calc(100%-24px)] h-12 px-2 bg-[#0E131D]/95 backdrop-blur border border-slate-700/80 rounded-xl shadow-2xl flex items-center gap-1.5 select-none touch-none"
+      >
+        <button
+          type="button"
+          data-testid="workflow-topbar-drag"
+          aria-label="Drag top bar"
+          title="Drag bar anywhere (double-click to reset)"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            barDragRef.current = {
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              origX: barPos.x,
+              origY: barPos.y,
+            };
+            setIsDraggingBar(true);
+          }}
+          onDoubleClick={() => setBarPos({ x: 0, y: 0 })}
+          className={`p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800/70 shrink-0 ${
+            isDraggingBar ? 'cursor-grabbing text-blue-400' : 'cursor-grab'
+          }`}
+        >
+          <GripVertical className="w-4 h-4" />
+        </button>
+
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 shrink-0"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
+
+        <div
+          ref={barViewportRef}
+          data-testid="workflow-topbar-track"
+          className="flex-1 min-w-0 overflow-hidden cursor-grab active:cursor-grabbing"
+          onPointerDown={(e) => {
+            const target = e.target as HTMLElement;
+            if (target.tagName === 'SELECT' || target.tagName === 'OPTION') return;
+            barTrackPanRef.current = {
+              startClientX: e.clientX,
+              origScrollX: barScrollX,
+              moved: false,
+            };
+          }}
+          onClickCapture={(e) => {
+            if (suppressBarClickRef.current) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+        >
+          <div
+            ref={barTrackRef}
+            style={{ transform: `translateX(${barScrollX}px)` }}
+            className="flex items-center gap-1.5 w-max pr-1 transition-transform duration-75 ease-out"
+          >
+            <label htmlFor="workflow-switcher" className="sr-only">
+              Select workflow
+            </label>
+            <select
+              id="workflow-switcher"
+              value={draftGraph?.id ?? ''}
+              onChange={(e) => selectWorkflow(e.target.value)}
+              className="rounded-lg bg-[#0B0F17] border border-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-blue-500 focus:outline-none max-w-[140px] sm:max-w-[185px]"
+            >
+              {graphs.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+
+            {draftGraph && (
+              <button
+                type="button"
+                onClick={() => setDraftGraph({ ...draftGraph, active: !draftGraph.active })}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                  draftGraph.active
+                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-400'
+                    : 'bg-slate-800/70 border-slate-700 text-slate-400'
+                }`}
+              >
+                {draftGraph.active ? 'Active' : 'Inactive'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setPaletteOpen((v) => !v);
+                setAiPanelOpen(false);
+                setFlowMenuOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                paletteOpen
+                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-800/80 hover:bg-slate-800 text-slate-200 border-slate-700/70'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Node</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAiPanelOpen((v) => !v);
+                setPaletteOpen(false);
+                setFlowMenuOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                aiPanelOpen
+                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-800/80 hover:bg-slate-800 text-slate-200 border-slate-700/70'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+              <span>AI Flow</span>
+            </button>
+
+            <span className="h-4 w-px bg-slate-800 shrink-0" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => {
+                setFlowMenuOpen((v) => !v);
+                setPaletteOpen(false);
+                setAiPanelOpen(false);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+            >
+              <span>Flows</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAutoLayout}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+            >
+              Auto Layout
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving || !draftGraph}
+              onClick={handleSaveGraph}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-50 whitespace-nowrap"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Save</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={executing || !draftGraph}
+              onClick={() => handleExecuteWorkflow('manual')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition-colors whitespace-nowrap"
+            >
+              {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+              <span>Execute</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+        {/* Floating Flow Actions Popover */}
+        {flowMenuOpen && draftGraph && (
+          <div
+            role="menu"
+            aria-label="Workflow management actions"
+            className="absolute top-[70px] right-3 sm:right-64 z-30 w-48 bg-[#121823]/95 backdrop-blur border border-slate-700/80 rounded-xl shadow-2xl p-1.5 space-y-0.5 text-xs"
+          >
+            <button
+              type="button"
+              onClick={handleCreateBlankWorkflow}
+              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
+            >
+              <Plus className="w-3.5 h-3.5 text-blue-400" />
+              <span>New Blank Flow</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRenameDraft(draftGraph.name);
+                setRenameModalOpen(true);
+                setFlowMenuOpen(false);
+              }}
+              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
+            >
+              <Pencil className="w-3.5 h-3.5 text-slate-400" />
+              <span>Rename Flow</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDuplicateWorkflow}
+              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+              <span>Duplicate Flow</span>
+            </button>
+            <button
+              type="button"
+              disabled={graphs.length <= 1}
+              onClick={handleDeleteWorkflow}
+              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-400 hover:bg-rose-950/40 disabled:opacity-40"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Flow</span>
+            </button>
+          </div>
+        )}
+
+        {/* Floating AI Prompt-to-Workflow Popover */}
+        {aiPanelOpen && (
+          <form
+            onSubmit={handleGenerateAiWorkflow}
+            className="absolute top-[70px] left-1/2 -translate-x-1/2 z-30 w-[min(640px,calc(100%-24px))] bg-[#121823]/95 backdrop-blur border border-slate-700/80 rounded-xl shadow-2xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+          >
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <Sparkles className="w-4 h-4 text-blue-400 shrink-0 ml-1" />
+              <label htmlFor="ai-workflow-prompt" className="sr-only">
+                Generate workflow with AI
+              </label>
+              <input
+                id="ai-workflow-prompt"
+                type="text"
+                autoFocus
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="Describe an n8n AI workflow (e.g. Webhook -> Text Classifier -> Switch -> HTTP Request)..."
+                className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none py-1.5"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="submit"
+                disabled={generatingAi || !aiPrompt.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
+                <span>Generate Flow</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiPanelOpen(false)}
+                aria-label="Close AI workflow generator"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Floating Left Node Library Drawer */}
+        {paletteOpen && (
+          <aside
+            aria-label="Node Library"
+            className="absolute top-[70px] left-3 bottom-16 z-20 w-[236px] bg-[#121823]/95 backdrop-blur border border-slate-800 rounded-xl shadow-2xl p-3 space-y-3 overflow-y-auto"
+          >
+            <div className="flex items-center justify-between px-1">
+              <p className="text-xs font-semibold text-slate-200">Node Library</p>
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(false)}
+                aria-label="Close node library"
+                className="p-1 rounded text-slate-400 hover:text-slate-100"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {(['trigger', 'ai', 'logic', 'action'] as const).map((cat) => (
+              <div key={cat} className="space-y-1">
+                <p className="text-[11px] font-medium text-slate-500 px-1">
+                  {getCategoryLabel(cat)}
+                </p>
+                {WORKFLOW_NODE_CATALOG.filter((n) => n.category === cat).map((entry) => (
+                  <button
+                    key={entry.kind}
+                    type="button"
+                    onClick={() => addNodeToCanvas(entry.kind)}
+                    className="w-full text-left flex items-center gap-2 px-2 py-2 rounded-lg text-xs text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
+                  >
+                    <span className="shrink-0">{getNodeIcon(entry.kind)}</span>
+                    <span className="truncate">{entry.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </aside>
+        )}
+
+        {/* Scrollbar-Free Infinite Pannable Dot-Grid Canvas */}
+        <div
+          ref={canvasViewportRef}
+          data-testid="workflow-canvas"
+          className={`w-full h-full overflow-hidden relative select-none touch-none ${
+            isPanning ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            backgroundImage: 'radial-gradient(#1E293B 1px, transparent 1px)',
+            backgroundSize: `${Math.max(10, 20 * canvasZoom)}px ${Math.max(10, 20 * canvasZoom)}px`,
+            backgroundPosition: `${canvasPan.x}px ${canvasPan.y}px`,
+          }}
+          onPointerDown={handlePointerDownCanvas}
+          onPointerMove={handlePointerMoveCanvas}
+          onPointerUp={handlePointerUpCanvas}
+          onPointerCancel={handlePointerUpCanvas}
+          onPointerLeave={handlePointerUpCanvas}
+        >
+          <div
+            data-canvas-bg="true"
+            className="absolute top-0 left-0"
+            style={{
+              width: '1px',
+              height: '1px',
+              overflow: 'visible',
+              transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})`,
+              transformOrigin: '0 0',
+            }}
+          >
+            {/* SVG Edges Layer with Direct Click Selection & Delete */}
+            <svg
+              className="absolute top-0 left-0 pointer-events-none"
+              width="1"
+              height="1"
+              style={{ overflow: 'visible' }}
+            >
+                <defs>
+                  <marker
+                    id="n8n-arrow"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <path d="M0,1 L7,4 L0,7 Z" fill="#64748B" />
+                  </marker>
+                  <marker
+                    id="n8n-arrow-selected"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <path d="M0,1 L7,4 L0,7 Z" fill="#3B82F6" />
+                  </marker>
+                </defs>
+                {(draftGraph?.edges ?? []).map((edge) => {
+                  const src = draftGraph?.nodes.find((n) => n.id === edge.source);
+                  const tgt = draftGraph?.nodes.find((n) => n.id === edge.target);
+                  if (!src || !tgt) return null;
+                  const srcPt = getOutputPortCoords(src, edge.sourceHandle || 'main');
+                  const x1 = srcPt.x;
+                  const y1 = srcPt.y;
+                  const x2 = tgt.position.x;
+                  const y2 = tgt.position.y + NODE_HEIGHT / 2;
+                  const dx = Math.max(60, Math.abs(x2 - x1) * 0.5);
+                  const pathD = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                  const srcRes = draftGraph?.lastExecution?.nodeResults?.[src.id];
+                  const tgtRes = draftGraph?.lastExecution?.nodeResults?.[tgt.id];
+                  const isEdgeSelected = selectedEdgeId === edge.id;
+                  const isSkippedBranch = tgtRes?.status === 'skipped';
+                  const wireStroke = isEdgeSelected
+                    ? '#3B82F6'
+                    : srcRes?.status === 'blocked'
+                      ? '#EF4444'
+                      : isSkippedBranch
+                        ? '#334155'
+                        : srcRes?.status === 'success'
+                          ? '#10B981'
+                          : edge.sourceHandle === 'false'
+                            ? '#D97706'
+                            : '#475569';
+
+                  const midX = (x1 + x2) / 2;
+                  const midY = (y1 + y2) / 2;
+
+                  return (
+                    <g
+                      key={edge.id}
+                      data-workflow-edge="true"
+                      className="cursor-pointer"
+                      style={{ pointerEvents: 'auto' }}
+                    >
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth="14"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEdgeId(edge.id);
+                          setSelectedNodeId(null);
+                        }}
+                      />
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke={wireStroke}
+                        strokeWidth={isEdgeSelected ? '2.5' : '2'}
+                        strokeDasharray={isSkippedBranch ? '4 4' : undefined}
+                        markerEnd={isEdgeSelected ? 'url(#n8n-arrow-selected)' : 'url(#n8n-arrow)'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEdgeId(edge.id);
+                          setSelectedNodeId(null);
+                        }}
+                      />
+                      {isEdgeSelected && (
+                        <g
+                          transform={`translate(${midX}, ${midY})`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeEdge(edge.id);
+                          }}
+                        >
+                          <circle r="10" fill="#1E293B" stroke="#EF4444" strokeWidth="1.5" />
+                          <text
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            fill="#FCA5A5"
+                            fontSize="12"
+                            fontWeight="bold"
+                          >
+                            ×
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+                {connectingFrom &&
+                  cursorWorldPos &&
+                  (() => {
+                    const src = draftGraph?.nodes.find((n) => n.id === connectingFrom.nodeId);
+                    if (!src) return null;
+                    const start = getOutputPortCoords(src, connectingFrom.sourceHandle);
+                    const dx = Math.max(50, Math.abs(cursorWorldPos.x - start.x) * 0.5);
+                    const previewPath = `M ${start.x} ${start.y} C ${start.x + dx} ${start.y}, ${cursorWorldPos.x - dx} ${cursorWorldPos.y}, ${cursorWorldPos.x} ${cursorWorldPos.y}`;
+                    return (
+                      <path
+                        data-testid="live-wire-preview"
+                        d={previewPath}
+                        fill="none"
+                        stroke="#3B82F6"
+                        strokeWidth="2"
+                        strokeDasharray="5 4"
+                        markerEnd="url(#n8n-arrow-selected)"
+                      />
+                    );
+                  })()}
+              </svg>
+
+              {/* Draggable HTML Nodes */}
+              {(draftGraph?.nodes ?? []).map((node) => {
+                const isSelected = node.id === selectedNodeId;
+                const branching = isBranchingNode(node.kind);
+                const exec = draftGraph?.lastExecution?.nodeResults?.[node.id];
+
+                const statusBorder = node.disabled
+                  ? 'border-slate-700/60 border-dashed opacity-55'
+                  : exec?.status === 'success'
+                    ? 'border-emerald-500/60'
+                    : exec?.status === 'waiting_approval'
+                      ? 'border-amber-500/70'
+                      : exec?.status === 'skipped'
+                        ? 'border-slate-700/60 opacity-65'
+                        : exec?.status === 'blocked' || exec?.status === 'error'
+                          ? 'border-rose-500/70'
+                          : isSelected
+                            ? 'border-blue-500'
+                            : 'border-slate-700/80';
+
+                const isTrueConnecting =
+                  connectingFrom?.nodeId === node.id && connectingFrom.sourceHandle === 'true';
+                const isFalseConnecting =
+                  connectingFrom?.nodeId === node.id && connectingFrom.sourceHandle === 'false';
+                const isMainConnecting =
+                  connectingFrom?.nodeId === node.id && connectingFrom.sourceHandle === 'main';
+
+                return (
+                  <div
+                    key={node.id}
+                    data-workflow-node="true"
+                    data-testid={`workflow-node-${node.id}`}
+                    onPointerDown={(e) => handlePointerDownNode(e, node)}
+                    style={{
+                      left: `${node.position.x}px`,
+                      top: `${node.position.y}px`,
+                      width: `${NODE_WIDTH}px`,
+                      height: `${NODE_HEIGHT}px`,
+                    }}
+                    className={`absolute rounded-xl bg-[#121823] border ${statusBorder} shadow-lg cursor-grab active:cursor-grabbing flex flex-col justify-between p-3 transition-colors`}
+                  >
+                    {node.category !== 'trigger' && (
+                      <button
+                        type="button"
+                        aria-label={`Connect input to ${node.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePortConnect(node.id);
+                        }}
+                        className={`absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border flex items-center justify-center text-[10px] transition-colors ${
+                          connectingFrom && connectingFrom.nodeId !== node.id
+                            ? 'bg-blue-600 border-blue-300 text-white scale-110'
+                            : 'bg-[#0B0F17] border-slate-600 text-slate-400 hover:border-blue-400'
+                        }`}
+                      >
+                        •
+                      </button>
+                    )}
+
+                    {branching ? (
+                      <>
+                        <button
+                          type="button"
+                          data-testid={`port-true-${node.id}`}
+                          aria-label={`Start True branch from ${node.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStartConnect(node, 'true');
+                          }}
+                          className={`absolute -right-2.5 top-[18px] w-5 h-5 rounded-full border flex items-center justify-center text-[10px] font-mono font-bold transition-colors ${
+                            isTrueConnecting
+                              ? 'bg-emerald-600 border-emerald-300 text-white'
+                              : 'bg-[#0B0F17] border-emerald-500/60 text-emerald-400 hover:border-emerald-300'
+                          }`}
+                        >
+                          T
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`port-false-${node.id}`}
+                          aria-label={`Start False branch from ${node.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStartConnect(node, 'false');
+                          }}
+                          className={`absolute -right-2.5 bottom-[14px] w-5 h-5 rounded-full border flex items-center justify-center text-[10px] font-mono font-bold transition-colors ${
+                            isFalseConnecting
+                              ? 'bg-amber-600 border-amber-300 text-white'
+                              : 'bg-[#0B0F17] border-amber-500/60 text-amber-400 hover:border-amber-300'
+                          }`}
+                        >
+                          F
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Start connection from ${node.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartConnect(node, 'main');
+                        }}
+                        className={`absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border flex items-center justify-center text-xs transition-colors ${
+                          isMainConnecting
+                            ? 'bg-blue-600 border-blue-300 text-white'
+                            : 'bg-[#0B0F17] border-slate-600 text-slate-300 hover:border-blue-400 hover:text-blue-300'
+                        }`}
+                      >
+                        +
+                      </button>
+                    )}
+
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="mt-0.5 shrink-0">{getNodeIcon(node.kind)}</div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-100 truncate">
+                          {node.label}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                          {node.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-800/70">
+                      <span className="text-slate-500 truncate">
+                        {node.pinnedOutput ? 'Pinned' : getCategoryLabel(node.category)}
+                      </span>
+                      {node.disabled ? (
+                        <span className="font-mono text-slate-500">Disabled</span>
+                      ) : exec ? (
+                        <span
+                          className={`font-mono tabular-nums ${
+                            exec.status === 'success'
+                              ? 'text-emerald-400'
+                              : exec.status === 'waiting_approval'
+                                ? 'text-amber-400'
+                                : exec.status === 'skipped'
+                                  ? 'text-slate-500'
+                                  : 'text-rose-400'
+                          }`}
+                        >
+                          {exec.status === 'waiting_approval'
+                            ? 'HITL Wait'
+                            : exec.status === 'blocked'
+                              ? 'Blocked'
+                              : exec.status === 'skipped'
+                                ? 'Skipped'
+                                : exec.status === 'error'
+                                  ? 'Error'
+                                  : `${exec.durationMs}ms · ${exec.itemsCount} item`}
+                        </span>
+                      ) : (
+                        <span className="text-slate-600 font-mono">Ready</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+
+        {/* Floating Right Node Inspector Drawer */}
+        {selectedNode && (
+          <aside
+            aria-label="Node Inspector"
+            className="absolute top-[70px] right-3 bottom-16 z-20 w-[calc(100%-24px)] sm:w-[320px] bg-[#121823]/95 backdrop-blur border border-slate-800 rounded-xl shadow-2xl p-4 space-y-4 overflow-y-auto"
+          >
+            <div className="space-y-3 pb-3 border-b border-slate-800/80">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {getNodeIcon(selectedNode.kind)}
+                  <h3 className="font-display text-sm font-semibold text-slate-100 truncate">
+                    {selectedNode.label}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={deleteSelectedNode}
+                    aria-label={`Delete node ${selectedNode.label}`}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-rose-400 hover:bg-slate-800/70"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNodeId(null)}
+                    aria-label="Close inspector"
+                    className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  disabled={executingNodeId === selectedNode.id || executing}
+                  onClick={() => handleExecuteSingleNode(selectedNode.id)}
+                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
+                >
+                  {executingNodeId === selectedNode.id ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Play className="w-3 h-3" />
+                  )}
+                  <span>Run Step</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSelectedNode({ disabled: !selectedNode.disabled })}
+                  className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                    selectedNode.disabled
+                      ? 'bg-amber-950/40 border-amber-500/40 text-amber-300'
+                      : 'bg-[#0B0F17] border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <Pause className="w-3 h-3" />
+                  <span>{selectedNode.disabled ? 'Enable' : 'Disable'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedNode.pinnedOutput) {
+                      updateSelectedNode({ pinnedOutput: undefined });
+                    } else {
+                      const dataToPin =
+                        selectedNodeResult?.output && Object.keys(selectedNodeResult.output).length > 0
+                          ? selectedNodeResult.output
+                          : { query: 'Pinned test payload', category: 'Hot Lead' };
+                      updateSelectedNode({ pinnedOutput: dataToPin });
+                    }
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                    selectedNode.pinnedOutput
+                      ? 'bg-blue-950/50 border-blue-500/40 text-blue-300'
+                      : 'bg-[#0B0F17] border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  {selectedNode.pinnedOutput ? (
+                    <PinOff className="w-3 h-3" />
+                  ) : (
+                    <Pin className="w-3 h-3" />
+                  )}
+                  <span>{selectedNode.pinnedOutput ? 'Unpin' : 'Pin Data'}</span>
+                </button>
+              </div>
+            </div>
+
+            {selectedNode.kind === 'webhook_trigger' && (
+              <div className="rounded-lg bg-[#0B0F17] border border-slate-800/80 p-3 space-y-2">
+                <p className="text-[11px] font-medium text-slate-400">Live Webhook Endpoint</p>
+                <p className="text-[11px] font-mono text-amber-300 break-all">
+                  POST /api/hooks/
+                  {String(selectedNode.config.path || 'omniagent-trigger').replace(/^\/+/, '')}
+                </p>
+                <button
+                  type="button"
+                  disabled={testingWebhook}
+                  onClick={() =>
+                    handleTestWebhook(String(selectedNode.config.path || 'omniagent-trigger'))
+                  }
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 disabled:opacity-50"
+                >
+                  {testingWebhook ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Webhook className="w-3.5 h-3.5" />
+                  )}
+                  <span>{testingWebhook ? 'Triggering...' : 'Test Webhook Now'}</span>
+                </button>
+              </div>
+            )}
+
+            {selectedNode.kind === 'cron_trigger' && (
+              <div className="rounded-lg bg-[#0B0F17] border border-slate-800/80 p-3 space-y-2">
+                <p className="text-[11px] text-slate-400">
+                  Cron ticks every minute in UTC (e.g.{' '}
+                  <span className="font-mono text-slate-200">0 9 * * 1-5</span>).
+                </p>
+                <button
+                  type="button"
+                  disabled={executing}
+                  onClick={() => handleExecuteWorkflow('schedule')}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 disabled:opacity-50"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Run Schedule Now</span>
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="node-label-input" className="block text-xs text-slate-400 mb-1">
+                  Node Name
+                </label>
+                <input
+                  id="node-label-input"
+                  type="text"
+                  value={selectedNode.label}
+                  onChange={(e) => updateSelectedNode({ label: e.target.value })}
+                  className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="node-subtitle-input" className="block text-xs text-slate-400 mb-1">
+                  Subtitle
+                </label>
+                <input
+                  id="node-subtitle-input"
+                  type="text"
+                  value={selectedNode.subtitle}
+                  onChange={(e) => updateSelectedNode({ subtitle: e.target.value })}
+                  className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              {Object.entries(selectedNode.config).map(([key, val]) => {
+                const isCode = key === 'jsCode';
+                const isMultiline =
+                  isCode ||
+                  key === 'systemPrompt' ||
+                  key === 'testPayloadJson' ||
+                  key === 'bodyJson' ||
+                  key === 'message' ||
+                  key === 'categories' ||
+                  key === 'fields';
+
+                return (
+                  <div key={key}>
+                    <label htmlFor={`cfg-${key}`} className="block text-xs text-slate-400 mb-1">
+                      {key}
+                    </label>
+                    {typeof val === 'boolean' ? (
+                      <button
+                        id={`cfg-${key}`}
+                        type="button"
+                        onClick={() => updateSelectedNodeConfig(key, !val)}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors ${
+                          val
+                            ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                            : 'bg-[#0B0F17] border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {val ? 'true (Enabled)' : 'false (Disabled)'}
+                      </button>
+                    ) : key === 'operator' ? (
+                      <select
+                        id={`cfg-${key}`}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="exists">exists</option>
+                        <option value="equals">equals</option>
+                        <option value="notEquals">notEquals</option>
+                        <option value="contains">contains</option>
+                        <option value="gt">gt</option>
+                        <option value="lt">lt</option>
+                      </select>
+                    ) : key === 'method' ? (
+                      <select
+                        id={`cfg-${key}`}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="POST">POST</option>
+                        <option value="GET">GET</option>
+                        <option value="PUT">PUT</option>
+                        <option value="PATCH">PATCH</option>
+                        <option value="DELETE">DELETE</option>
+                      </select>
+                    ) : isMultiline ? (
+                      <>
+                        <textarea
+                          id={`cfg-${key}`}
+                          rows={isCode ? 6 : 3}
+                          value={String(val)}
+                          onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                          className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none resize-y"
+                        />
+                        {isCode && (
+                          <p className="text-[10px] font-mono text-slate-500 mt-1">
+                            Available: $json, $input.item.json, $node[&quot;Name&quot;].json
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <input
+                        id={`cfg-${key}`}
+                        type={typeof val === 'number' ? 'number' : 'text'}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-3 border-t border-slate-800/80 space-y-2">
+              <p className="text-xs font-medium text-slate-300">Connections</p>
+              {(draftGraph?.edges ?? []).filter(
+                (e) => e.source === selectedNode.id || e.target === selectedNode.id
+              ).length === 0 ? (
+                <p className="text-xs text-slate-500">No wires connected to this node.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {(draftGraph?.edges ?? [])
+                    .filter(
+                      (e) => e.source === selectedNode.id || e.target === selectedNode.id
+                    )
+                    .map((edge) => {
+                      const peerId =
+                        edge.source === selectedNode.id ? edge.target : edge.source;
+                      const peer = draftGraph?.nodes.find((n) => n.id === peerId);
+                      return (
+                        <div
+                          key={edge.id}
+                          className="flex items-center justify-between gap-2 text-xs bg-[#0B0F17] px-2.5 py-1.5 rounded-md"
+                        >
+                          <span className="truncate text-slate-300">
+                            {edge.source === selectedNode.id ? 'To' : 'From'}:{' '}
+                            {peer?.label || peerId}
+                            {edge.sourceHandle === 'true'
+                              ? ' (True)'
+                              : edge.sourceHandle === 'false'
+                                ? ' (False)'
+                                : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeEdge(edge.id)}
+                            aria-label={`Disconnect ${peer?.label || peerId}`}
+                            className="text-slate-500 hover:text-rose-400"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+
+            {selectedNodeResult && (
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-300">Last Node Data</p>
+                  <div className="inline-flex rounded bg-[#0B0F17] border border-slate-800 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setInspectorIoTab('output')}
+                      className={`px-2 py-0.5 rounded ${
+                        inspectorIoTab === 'output'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Output
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorIoTab('input')}
+                      className={`px-2 py-0.5 rounded ${
+                        inspectorIoTab === 'input'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Input
+                    </button>
+                  </div>
+                </div>
+                {selectedNodeResult.error && (
+                  <p className="text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded px-2.5 py-1.5">
+                    {selectedNodeResult.error}
+                  </p>
+                )}
+                <pre className="bg-[#0B0F17] rounded-lg p-3 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-words max-h-52 overflow-y-auto">
+                  {JSON.stringify(
+                    inspectorIoTab === 'input'
+                      ? (selectedNodeResult.input ?? {})
+                      : selectedNodeResult.output,
+                    null,
+                    2
+                  )}
+                </pre>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Floating Bottom-Left Zoom, Pan & Node Counter */}
+        <div className="absolute bottom-3 left-3 z-20 flex items-center gap-2.5 bg-[#121823]/95 backdrop-blur border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs shadow-lg">
+          <div className="inline-flex items-center rounded bg-[#0B0F17] border border-slate-800 p-0.5">
+            <button
+              type="button"
+              onClick={() => stepZoom(-0.15)}
+              aria-label="Zoom out"
+              className="px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 hover:text-slate-100 transition-colors"
+            >
+              -
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCanvasZoom(1);
+                setCanvasPan({ x: 0, y: 0 });
+              }}
+              className="px-2 py-0.5 rounded text-[11px] font-mono tabular-nums text-slate-200 hover:bg-slate-800 transition-colors"
+            >
+              {Math.round(canvasZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => stepZoom(0.15)}
+              aria-label="Zoom in"
+              className="px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 hover:text-slate-100 transition-colors"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => fitWorkflowToView()}
+              className="px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+            >
+              Fit
+            </button>
+          </div>
+          <span className="text-[11px] font-mono tabular-nums text-slate-400 hidden sm:inline">
+            {draftGraph?.nodes.length ?? 0} nodes · {draftGraph?.edges.length ?? 0} wires
+          </span>
+          {connectingFrom && (
+            <span className="text-[11px] text-blue-400">
+              Click a node left port to wire ({connectingFrom.sourceHandle}) · Esc to cancel
+            </span>
+          )}
+        </div>
+
+        {/* Floating Bottom-Right Status Notice */}
+        {statusNotice && (
+          <div
+            role={statusNotice.type === 'err' ? 'alert' : 'status'}
+            className={`absolute bottom-3 right-3 z-30 max-w-md flex items-center gap-3 rounded-lg px-3.5 py-2 text-xs border shadow-xl backdrop-blur ${
+              statusNotice.type === 'err'
+                ? 'bg-rose-950/90 border-rose-500/40 text-rose-200'
+                : 'bg-[#121823]/95 border-emerald-500/40 text-emerald-300'
+            }`}
+          >
+            {statusNotice.type === 'err' ? (
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{statusNotice.text}</span>
+            {statusNotice.type === 'ok' &&
+              draftGraph?.lastExecution?.status === 'Awaiting Approval' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('approvals')}
+                  className="underline font-medium text-amber-300 hover:text-amber-200 whitespace-nowrap"
+                >
+                  Open Approvals
+                </button>
+              )}
+            <button
+              type="button"
+              onClick={() => setStatusNotice(null)}
+              aria-label="Dismiss notice"
+              className="p-0.5 rounded text-slate-400 hover:text-slate-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+      {/* Rename Workflow Modal */}
+      {renameModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rename Workflow"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleRenameWorkflowSubmit}
+            className="bg-[#121823] border border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold text-slate-100">
+                Rename Workflow
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRenameModalOpen(false)}
+                aria-label="Close rename modal"
+                className="p-1 text-slate-400 hover:text-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label htmlFor="rename-flow-input" className="block text-xs text-slate-400 mb-1.5">
+                Workflow Name
+              </label>
+              <input
+                id="rename-flow-input"
+                type="text"
+                autoFocus
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenameModalOpen(false)}
+                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 bg-slate-800 hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!renameDraft.trim()}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
+              >
+                Save Name
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Import n8n JSON Modal */}
+      {importModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Import n8n Workflow JSON"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleImportWorkflowSubmit}
+            className="bg-[#121823] border border-slate-800 rounded-xl max-w-2xl w-full flex flex-col max-h-[85vh]"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-4">
+              <h3 className="font-display text-sm font-semibold text-slate-100">
+                Import n8n Workflow JSON
+              </h3>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                aria-label="Close import modal"
+                className="p-1.5 rounded-md text-slate-400 hover:text-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2 flex-1 overflow-auto">
+              <label htmlFor="import-n8n-json" className="block text-xs text-slate-400">
+                Paste exported n8n workflow JSON (`nodes` + `connections`)
+              </label>
+              <textarea
+                id="import-n8n-json"
+                rows={12}
+                value={importJsonText}
+                onChange={(e) => setImportJsonText(e.target.value)}
+                placeholder='{"name":"My n8n Flow","nodes":[...],"connections":{...}}'
+                className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 p-3 text-xs font-mono text-slate-200 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="px-5 py-3 border-t border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="px-3.5 py-2 rounded-lg text-xs text-slate-300 bg-slate-800 hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={importing || !importJsonText.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
+              >
+                {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                <span>{importing ? 'Importing...' : 'Import to Canvas'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* n8n JSON Export Dialog */}
+      {exportModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Export n8n Workflow JSON"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <div className="bg-[#121823] border border-slate-800 rounded-xl max-w-2xl w-full flex flex-col max-h-[85vh]">
+            <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-4">
+              <h3 className="font-display text-sm font-semibold text-slate-100">
+                n8n Compatible Workflow JSON
+              </h3>
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(false)}
+                aria-label="Close export modal"
+                className="p-1.5 rounded-md text-slate-400 hover:text-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <pre className="p-4 text-xs font-mono text-slate-300 bg-[#0B0F17] overflow-auto flex-1">
+              {exportedJsonText}
+            </pre>
+            <div className="px-5 py-3 border-t border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(exportedJsonText);
+                  setCopiedJson(true);
+                  setTimeout(() => setCopiedJson(false), 1800);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white"
+              >
+                {copiedJson ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedJson ? 'Copied JSON' : 'Copy n8n JSON'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
