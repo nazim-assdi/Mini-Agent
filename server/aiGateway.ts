@@ -75,7 +75,7 @@ export async function getOpenRouterModelCatalog(forceRefresh = false): Promise<O
       promptPricePerMillion: toPerMillion(item.pricing?.prompt),
       completionPricePerMillion: toPerMillion(item.pricing?.completion),
       supportsTools: (item.supported_parameters ?? []).includes('tools'),
-      supportsJson: (item.supported_parameters ?? []).includes('response_format'),
+      supportsJson: (item.supported_parameters ?? []).some((parameter) => parameter === 'response_format' || parameter === 'structured_outputs'),
       description: (item.description || '').slice(0, 240),
     }));
 
