@@ -61,9 +61,12 @@ export function Sidebar({
           <div className="w-8 h-8 rounded-lg bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
             <Bot className="w-4 h-4" />
           </div>
-          <span className="font-display text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">
-            OmniAgent n8n
-          </span>
+          <div className="min-w-0">
+            <span className="block font-display text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">
+              Mini Agent
+            </span>
+            <span className="block text-[10px] tracking-wide text-slate-500">AI AUTOMATION WORKSPACE</span>
+          </div>
         </div>
         <button
           type="button"
@@ -143,8 +146,8 @@ export function Sidebar({
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-200 truncate">Automation Architect</p>
-            <p className="text-[11px] text-slate-500 truncate">n8n Runtime · HITL Active</p>
+            <p className="text-xs font-medium text-slate-200 truncate">N Tech</p>
+            <p className="text-[11px] text-slate-500 truncate">AI Automation Workspace</p>
           </div>
         </div>
       </div>
