@@ -157,6 +157,12 @@ db.exec(`
     node_results_json TEXT NOT NULL,
     started_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS ai_gateway_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    model_priority_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
 
 export interface VaultSchemaField {
@@ -180,6 +186,7 @@ export const VAULT_SCHEMA: VaultSchemaField[] = [
   { platform: 'whatsapp', fieldKey: 'cloud_api_token', label: 'WhatsApp Cloud API Token', isSecret: true, envFallbackKey: 'WHATSAPP_ACCESS_TOKEN' },
   { platform: 'whatsapp', fieldKey: 'phone_number_id', label: 'Phone Number ID', isSecret: false, envFallbackKey: 'WHATSAPP_PHONE_NUMBER_ID' },
   { platform: 'whatsapp', fieldKey: 'verify_token', label: 'Webhook Verify Token', isSecret: true, envFallbackKey: 'WHATSAPP_VERIFY_TOKEN' },
+  { platform: 'openrouter', fieldKey: 'api_key', label: 'OpenRouter Unified API Key', isSecret: true, envFallbackKey: 'OPENROUTER_API_KEY' },
 ];
 
 function seedDatabaseIfEmpty() {
@@ -1040,6 +1047,35 @@ export function getDecryptedVaultSecret(
     if (envVal) return envVal;
   }
   return null;
+}
+
+export function getAiGatewayModelPriority(): string[] {
+  const row = db.prepare('SELECT model_priority_json FROM ai_gateway_settings WHERE id = 1').get() as
+    | { model_priority_json: string }
+    | undefined;
+  if (!row) return [];
+  try {
+    const parsed = JSON.parse(row.model_priority_json);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAiGatewayModelPriority(models: string[]): string[] {
+  const clean = models
+    .filter((item): item is string => typeof item === 'string' && /^[a-z0-9_.-]+\/[a-zA-Z0-9_.:/-]+$/.test(item))
+    .filter((item, index, list) => list.indexOf(item) === index)
+    .slice(0, 20);
+  if (clean.length === 0) throw new Error('Select at least one valid OpenRouter model.');
+  db.prepare(`
+    INSERT INTO ai_gateway_settings (id, model_priority_json, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      model_priority_json = excluded.model_priority_json,
+      updated_at = excluded.updated_at
+  `).run(JSON.stringify(clean), new Date().toISOString());
+  return clean;
 }
 
 export function appendAuditLog(
