@@ -3,7 +3,8 @@ export type PlatformId =
   | 'youtube'
   | 'facebook'
   | 'linkedin'
-  | 'whatsapp';
+  | 'whatsapp'
+  | 'openrouter';
 
 export type TaskStatus =
   | 'Queued'
