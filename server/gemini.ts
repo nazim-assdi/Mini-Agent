@@ -8,7 +8,7 @@ import type {
 } from '../src/types/omniagent.ts';
 import { retrieveRelevantKnowledge } from './guardrails.ts';
 import { layoutWorkflowNodes, WORKFLOW_NODE_CATALOG } from './workflowEngine.ts';
-import { hasOpenRouterApiKey, openRouterChat, openRouterTranscribe } from './aiGateway.ts';
+import { getAiGatewayModelPriority, hasOpenRouterApiKey, openRouterChat, openRouterTranscribe } from './aiGateway.ts';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -581,9 +581,14 @@ export async function generateN8nWorkflowFromPrompt(
 
 export async function runAiAgentNodeWithGemini(
   systemPrompt: string,
-  inputContext: Record<string, unknown>
+  inputContext: Record<string, unknown>,
+  preferredModel?: string
 ): Promise<Record<string, unknown>> {
   if (hasOpenRouterApiKey()) {
+    const savedPriority = getAiGatewayModelPriority();
+    const requestedModels = preferredModel
+      ? [preferredModel, ...savedPriority.filter((model) => model !== preferredModel)]
+      : undefined;
     const routed = await openRouterChat(
       [
         {
@@ -595,7 +600,7 @@ export async function runAiAgentNodeWithGemini(
           content: `System Objective: ${systemPrompt}\n\nUpstream Node Payload:\n${JSON.stringify(inputContext, null, 2)}`,
         },
       ],
-      undefined,
+      requestedModels,
       { jsonMode: true, maxTokens: 1200 }
     );
     return parseModelJson<Record<string, unknown>>(routed.content);
