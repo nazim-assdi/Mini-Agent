@@ -43,6 +43,7 @@ interface ChatEntry {
   answer?: string;
   model?: string;
   provider?: string | null;
+  usage?: Record<string, unknown> | null;
   fallbackUsed?: boolean;
   error?: string;
 }
@@ -69,6 +70,8 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
   const [loadingModels, setLoadingModels] = useState(true);
   const [savingKey, setSavingKey] = useState(false);
   const [savingRoute, setSavingRoute] = useState(false);
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [connectionResult, setConnectionResult] = useState<{ model: string; provider: string | null; usage: Record<string, unknown> | null } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [prompt, setPrompt] = useState('Explain how an n8n-style workflow can use AI agents, branching logic, retries, and human approval to automate customer support.');
@@ -178,6 +181,27 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
     });
   }
 
+  async function testConnection() {
+    setTestingConnection(true);
+    setConnectionResult(null);
+    setBanner(null);
+    try {
+      const response = await fetch('/api/ai/test', { method: 'POST' });
+      const data = await readJson<{
+        ok: boolean;
+        model: string;
+        provider: string | null;
+        usage: Record<string, unknown> | null;
+      }>(response);
+      setConnectionResult({ model: data.model, provider: data.provider, usage: data.usage });
+      setBanner({ type: 'ok', text: `Live request succeeded with ${data.model}.` });
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : 'AI gateway connection test failed.' });
+    } finally {
+      setTestingConnection(false);
+    }
+  }
+
   async function saveRouting() {
     if (!primaryModel) {
       setBanner({ type: 'error', text: 'Choose a primary model first.' });
@@ -230,10 +254,11 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
         content: string;
         model: string;
         provider: string | null;
+        usage: Record<string, unknown> | null;
         fallbackUsed: boolean;
       }>(response);
       setHistory((items) => items.map((item) => item.id === entryId
-        ? { ...item, answer: data.content, model: data.model, provider: data.provider, fallbackUsed: data.fallbackUsed }
+        ? { ...item, answer: data.content, model: data.model, provider: data.provider, usage: data.usage, fallbackUsed: data.fallbackUsed }
         : item));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'AI request failed.';
@@ -314,8 +339,22 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
               <button type="submit" disabled={savingKey || !keyInput.trim()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
                 {savingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save encrypted key
               </button>
+              <button type="button" onClick={() => void testConnection()} disabled={testingConnection || !configured} className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40">
+                {testingConnection ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />} Test live connection
+              </button>
             </div>
           </form>
+          {connectionResult && (
+            <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] px-3.5 py-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+                <CheckCircle2 className="h-4 w-4" /> Live API test successful
+              </div>
+              <p className="mt-1 text-[11px] text-slate-300">{connectionResult.model}{connectionResult.provider ? ` · ${connectionResult.provider}` : ''}</p>
+              {connectionResult.usage?.cost !== undefined && (
+                <p className="mt-1 text-[10px] text-slate-500">Test usage: ${Number(connectionResult.usage.cost).toFixed(6)}</p>
+              )}
+            </div>
+          )}
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-700/70 bg-slate-900/60 p-3 text-[11px] leading-5 text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             API requests are sent from your server. Avoid placing this key in frontend environment variables, workflow JSON, or public repositories. For restart-safe decryption, set a stable VAULT_MASTER_KEY in the server environment before saving credentials; otherwise the existing vault uses an in-memory fallback key.
@@ -423,6 +462,8 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
                     <span>{entry.model}</span>
                     {entry.provider && <span>· {entry.provider}</span>}
                     {entry.fallbackUsed && <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-300">Fallback used</span>}
+                    {entry.usage?.cost !== undefined && <span>· ${Number(entry.usage.cost).toFixed(6)}</span>}
+                    {entry.usage?.total_tokens !== undefined && <span>· {String(entry.usage.total_tokens)} tokens</span>}
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-200">{entry.answer}</p>
                 </div>
