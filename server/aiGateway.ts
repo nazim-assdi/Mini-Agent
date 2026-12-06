@@ -98,6 +98,76 @@ function extractMessageText(content: unknown): string {
   return '';
 }
 
+export async function openRouterTranscribe(
+  base64Audio: string,
+  mimeType: string
+): Promise<{ transcript: string; model: string; usage: Record<string, unknown> | null }> {
+  const apiKey = getDecryptedVaultSecret('openrouter', 'api_key');
+  if (!apiKey) {
+    throw new Error('OpenRouter API key is not configured. Add it in AI Gateway settings.');
+  }
+
+  const cleanBase64 = base64Audio.replace(/^data:[^;]+;base64,/i, '').replace(/\\s/g, '');
+  if (!cleanBase64 || cleanBase64.length > 13_500_000) {
+    throw new Error('Audio is empty or too large. Keep voice uploads below 10 MB.');
+  }
+
+  const extensionByMime: Record<string, string> = {
+    'audio/webm': 'webm',
+    'audio/ogg': 'ogg',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/mpeg': 'mp3',
+    'audio/mp3': 'mp3',
+    'audio/mp4': 'm4a',
+    'audio/x-m4a': 'm4a',
+    'audio/aac': 'aac',
+    'audio/flac': 'flac',
+  };
+  const format = extensionByMime[mimeType.toLowerCase().split(';')[0]] || 'webm';
+  const models = ['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3', 'openai/whisper-1'];
+  const failures: string[] = [];
+
+  for (const model of models) {
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          input_audio: { data: cleanBase64, format },
+          temperature: 0,
+        }),
+        signal: AbortSignal.timeout(55000),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        text?: string;
+        usage?: Record<string, unknown>;
+        error?: { message?: string };
+      };
+      if (!response.ok || payload.error || !payload.text?.trim()) {
+        const message = payload.error?.message || `HTTP ${response.status}`;
+        if (response.status === 402 || response.status === 401 || response.status === 403) {
+          throw new Error(message);
+        }
+        failures.push(`${model}: ${message}`);
+        continue;
+      }
+      return { transcript: payload.text.trim(), model, usage: payload.usage || null };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/insufficient credit|balance|invalid api key|unauthorized/i.test(message)) throw err;
+      failures.push(`${model}: ${message}`);
+    }
+  }
+
+  throw new Error(`All speech-to-text fallback models failed. ${failures.join(' · ').slice(0, 900)}`);
+}
+
 export async function openRouterChat(
   messages: Array<{ role: 'system' | 'user' | 'assistant' | 'tool'; content: string }>,
   requestedModels?: string[],
@@ -135,6 +205,7 @@ export async function openRouterChat(
     messages,
     temperature: options.temperature ?? 0.25,
     max_tokens: options.maxTokens ?? 1400,
+    usage: { include: true },
   };
   if (options.jsonMode) body.response_format = { type: 'json_object' };
   if (options.tools?.length) {
@@ -163,7 +234,7 @@ export async function openRouterChat(
     usage?: Record<string, unknown>;
   };
 
-  if (!response.ok) {
+  if (!response.ok || payload.error || !payload.choices?.[0]?.message) {
     const providerMessage = payload.error?.message || `HTTP ${response.status}`;
     const lower = providerMessage.toLowerCase();
     if (response.status === 402 || lower.includes('insufficient credit') || lower.includes('credits exhausted') || lower.includes('balance')) {
