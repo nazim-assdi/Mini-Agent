@@ -41,6 +41,37 @@ const app = express();
 
 app.use(express.json({ limit: '15mb' }));
 
+// Basic per-IP throttles prevent an exposed workspace from being used as an unrestricted AI proxy.
+function createAiRateLimiter(maxRequests: number, windowMs: number) {
+  const requests = new Map<string, { count: number; resetAt: number }>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const bucket = requests.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      requests.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (bucket.count >= maxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({ error: `AI request limit reached. Try again in ${retryAfter} seconds.` });
+      return;
+    }
+    bucket.count += 1;
+    if (requests.size > 5000) {
+      for (const [ip, value] of requests) {
+        if (value.resetAt <= now) requests.delete(ip);
+      }
+    }
+    next();
+  };
+}
+
+app.use(['/api/ai/chat', '/api/ai/test'], createAiRateLimiter(20, 60_000));
+app.use('/api/transcribe', createAiRateLimiter(6, 60_000));
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
