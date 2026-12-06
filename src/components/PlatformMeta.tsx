@@ -20,6 +20,7 @@ export const PLATFORM_LABELS: Record<PlatformId | 'orchestrator' | 'guardrail' |
   facebook: 'Facebook & Meta Ads',
   linkedin: 'LinkedIn & Easy Apply',
   whatsapp: 'WhatsApp Business',
+  openrouter: 'OpenRouter AI Gateway',
   orchestrator: 'Gemini Router',
   guardrail: 'Safety Guardrail',
   multi: 'Multi-Platform',
