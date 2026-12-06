@@ -11,7 +11,6 @@ import {
   KeyRound,
   Loader2,
   MessageSquare,
-  Play,
   RefreshCw,
   Save,
   Send,
