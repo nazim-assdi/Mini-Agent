@@ -802,6 +802,47 @@ function ensureCompleteShowcaseWorkflow() {
 
 ensureCompleteShowcaseWorkflow();
 
+function migrateExistingAiNodeLabels() {
+  const rows = db.prepare('SELECT id, nodes_json FROM workflow_graphs').all() as Array<{
+    id: string;
+    nodes_json: string;
+  }>;
+  for (const row of rows) {
+    try {
+      const nodes = JSON.parse(row.nodes_json) as Array<{
+        kind?: string;
+        label?: string;
+        subtitle?: string;
+        config?: Record<string, unknown>;
+      }>;
+      let changed = false;
+      for (const node of nodes) {
+        if (node.kind !== 'gemini_ai_agent') continue;
+        if (node.label?.includes('Gemini')) {
+          node.label = 'AI Agent (Auto Router)';
+          changed = true;
+        }
+        if (node.subtitle?.includes('gemini-4-hydrogen')) {
+          node.subtitle = 'OpenRouter · 20-model fallback';
+          changed = true;
+        }
+        if (node.config?.model === 'gemini-4-hydrogen') {
+          delete node.config.model;
+          changed = true;
+        }
+      }
+      if (changed) {
+        db.prepare('UPDATE workflow_graphs SET nodes_json = ? WHERE id = ?')
+          .run(JSON.stringify(nodes), row.id);
+      }
+    } catch {
+      // Leave malformed legacy workflow rows untouched; the workflow editor can still report them.
+    }
+  }
+}
+
+migrateExistingAiNodeLabels();
+
 export function saveWorkflowGraph(graph: WorkflowGraph): WorkflowGraph {
   const now = new Date().toISOString();
   db.prepare(`
