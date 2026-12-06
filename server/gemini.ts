@@ -275,8 +275,13 @@ function getOpenRouterToolDeclarations(): unknown[] {
 }
 
 function parseModelJson<T>(text: string): T {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
-  return JSON.parse(cleaned) as T;
+  const cleaned = text.trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  const jsonText = firstBrace >= 0 && lastBrace > firstBrace
+    ? cleaned.slice(firstBrace, lastBrace + 1)
+    : cleaned;
+  return JSON.parse(jsonText) as T;
 }
 
 export interface PlannedToolCall {
@@ -526,7 +531,7 @@ export async function generateN8nWorkflowFromPrompt(
       paramValue?: string;
     }>;
     edges?: Array<{ source: string; target: string }>;
-  };
+  }>(generatedText);
 
   const rawNodes: WorkflowNodeData[] = (parsed.nodes ?? []).map((n, idx) => {
     const catalog =
