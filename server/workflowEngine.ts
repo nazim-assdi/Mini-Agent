@@ -59,11 +59,10 @@ export const WORKFLOW_NODE_CATALOG: NodeCatalogEntry[] = [
   {
     kind: 'gemini_ai_agent',
     category: 'ai',
-    label: 'AI Agent (Gemini 4)',
-    defaultSubtitle: 'Model: gemini-4-hydrogen',
+    label: 'AI Agent (Auto Router)',
+    defaultSubtitle: 'OpenRouter · 20-model fallback',
     n8nType: '@n8n/n8n-nodes-langchain.agent',
     defaultConfig: {
-      model: 'gemini-4-hydrogen',
       systemPrompt: 'Analyze {{ $json.query }} and generate structured platform outputs.',
     },
   },
