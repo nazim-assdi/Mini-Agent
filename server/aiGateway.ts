@@ -7,6 +7,7 @@ export interface OpenRouterModel {
   promptPricePerMillion: number | null;
   completionPricePerMillion: number | null;
   supportsTools: boolean;
+  supportsJson: boolean;
   description: string;
 }
 
@@ -74,6 +75,7 @@ export async function getOpenRouterModelCatalog(forceRefresh = false): Promise<O
       promptPricePerMillion: toPerMillion(item.pricing?.prompt),
       completionPricePerMillion: toPerMillion(item.pricing?.completion),
       supportsTools: (item.supported_parameters ?? []).includes('tools'),
+      supportsJson: (item.supported_parameters ?? []).includes('response_format'),
       description: (item.description || '').slice(0, 240),
     }));
 
@@ -115,12 +117,17 @@ export async function openRouterChat(
   const catalog = await getOpenRouterModelCatalog();
   const allowedIds = new Set(catalog.map((model) => model.id));
   const savedPriority = getAiGatewayModelPriority();
+  const compatibleIds = new Set(
+    catalog
+      .filter((model) => (!options.tools?.length || model.supportsTools) && (!options.jsonMode || model.supportsJson))
+      .map((model) => model.id)
+  );
   const requested = (requestedModels?.length ? requestedModels : savedPriority.length ? savedPriority : catalog.map((m) => m.id))
-    .filter((id, index, all) => typeof id === 'string' && all.indexOf(id) === index && allowedIds.has(id))
+    .filter((id, index, all) => typeof id === 'string' && all.indexOf(id) === index && allowedIds.has(id) && compatibleIds.has(id))
     .slice(0, 20);
 
   if (requested.length === 0) {
-    throw new Error('No valid models are configured in the fallback chain. Select at least one active model.');
+    throw new Error('No compatible models are active in the fallback chain. Enable a model that supports this request type.');
   }
 
   const body: Record<string, unknown> = {
