@@ -988,7 +988,7 @@ export async function executeWorkflowGraphRun(
       } else if (node.kind === 'gemini_ai_agent') {
         const rawPrompt = String(cfg.systemPrompt || 'Generate structured automation outputs.');
         const resolvedPrompt = resolveExpressions(rawPrompt, nodeInput, nodeOutputsByName);
-        output = await runAiAgentNodeWithGemini(resolvedPrompt, nodeInput);
+        output = await runAiAgentNodeWithGemini(resolvedPrompt, nodeInput, String(cfg.model || '').trim() || undefined);
       } else if (node.kind === 'ai_classifier') {
         const cats = String(cfg.categories || 'Hot Lead, Support, Billing, Spam');
         output = await runAiClassifierNodeWithGemini(cats, nodeInput);
