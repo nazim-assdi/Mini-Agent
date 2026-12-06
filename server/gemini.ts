@@ -8,6 +8,7 @@ import type {
 } from '../src/types/omniagent.ts';
 import { retrieveRelevantKnowledge } from './guardrails.ts';
 import { layoutWorkflowNodes, WORKFLOW_NODE_CATALOG } from './workflowEngine.ts';
+import { hasOpenRouterApiKey, openRouterChat } from './aiGateway.ts';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -232,6 +233,52 @@ export const OMNIAGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
+function convertGoogleSchemaForOpenRouter(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const schema = value as Record<string, unknown>;
+  const result: Record<string, unknown> = { ...schema };
+  if (typeof schema.type === 'string') {
+    const mapped: Record<string, string> = {
+      OBJECT: 'object',
+      ARRAY: 'array',
+      STRING: 'string',
+      NUMBER: 'number',
+      INTEGER: 'integer',
+      BOOLEAN: 'boolean',
+    };
+    result.type = mapped[schema.type.toUpperCase()] || schema.type.toLowerCase();
+  }
+  if (schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)) {
+    result.properties = Object.fromEntries(
+      Object.entries(schema.properties as Record<string, unknown>).map(([key, child]) => [
+        key,
+        convertGoogleSchemaForOpenRouter(child),
+      ])
+    );
+  }
+  if (schema.items) result.items = convertGoogleSchemaForOpenRouter(schema.items);
+  return result;
+}
+
+function getOpenRouterToolDeclarations(): unknown[] {
+  return OMNIAGENT_TOOL_DECLARATIONS.map((declaration) => {
+    const item = declaration as unknown as Record<string, unknown>;
+    return {
+      type: 'function',
+      function: {
+        name: item.name,
+        description: item.description,
+        parameters: convertGoogleSchemaForOpenRouter(item.parameters),
+      },
+    };
+  });
+}
+
+function parseModelJson<T>(text: string): T {
+  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+  return JSON.parse(cleaned) as T;
+}
+
 export interface PlannedToolCall {
   name: string;
   args: Record<string, unknown>;
@@ -244,6 +291,30 @@ export async function planCommandWithGemini(
   toolCalls: PlannedToolCall[];
   modelReply: string;
 }> {
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'You are the OmniAgent AI Central Router. Analyze the user command and call one or more specialized sub-agent tools to fulfill every part of the instruction. Always extract concrete parameters (titles, tags, ad budgets, job counts, schedules).',
+        },
+        { role: 'user', content: `Workspace Context:\n${contextSummary}\n\nUser Command:\n${instruction}` },
+      ],
+      undefined,
+      { tools: getOpenRouterToolDeclarations(), toolChoice: 'auto', maxTokens: 1800 }
+    );
+    const toolCalls: PlannedToolCall[] = routed.toolCalls.map((call) => ({
+      name: call.name,
+      args: call.arguments,
+    }));
+    return {
+      toolCalls,
+      modelReply: routed.content.trim() || (toolCalls.length
+        ? `Delegated ${toolCalls.length} sub-agent action${toolCalls.length > 1 ? 's' : ''}.`
+        : 'No sub-agent tool matched the command.'),
+    };
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
@@ -319,6 +390,32 @@ export async function generateRagAnswerWithGemini(
     .join('\n\n');
   const topTitle = matches[0]?.doc.title || 'General Knowledge Base';
 
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'You are the OmniAgent WhatsApp Business Auto-Responder. Be polite, concise (2-4 sentences), accurate to the provided knowledge base, and never invent unverified prices or policies.',
+        },
+        {
+          role: 'user',
+          content: `Knowledge Base Excerpts:\n${contextText}\n\nCustomer WhatsApp Message:\n"${query}"\n\nWrite a concise, helpful WhatsApp Business reply grounded strictly in the knowledge base excerpts above. Include a booking link if appropriate.`,
+        },
+      ],
+      undefined,
+      { maxTokens: 450 }
+    );
+    const reply = routed.content.trim();
+    const lower = `${query} ${reply}`.toLowerCase();
+    const leadStatus: 'Qualified' | 'Booked' | 'Inquiry' =
+      lower.includes('book') || lower.includes('cal.example.com') || lower.includes('schedule')
+        ? 'Booked'
+        : lower.includes('price') || lower.includes('retainer') || lower.includes('cost') || lower.includes('ad')
+          ? 'Qualified'
+          : 'Inquiry';
+    return { reply, matchedDocTitle: topTitle, leadStatus };
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
@@ -347,11 +444,29 @@ export async function generateRagAnswerWithGemini(
 export async function generateN8nWorkflowFromPrompt(
   prompt: string
 ): Promise<WorkflowGraph> {
-  const ai = getAiClient();
   const validKinds = WORKFLOW_NODE_CATALOG.map((c) => `${c.kind} (${c.category}: ${c.label})`).join(', ');
+  let generatedText = '';
 
-  const response = await withTransientRetry(() =>
-    ai.models.generateContent({
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'You are an n8n workflow architect. Return valid JSON only, no markdown fences. Design a clean connected DAG that starts with one trigger, uses AI/logic nodes as needed, adds human approval before paid ads, job applications or bulk messaging, and ends with action nodes.',
+        },
+        {
+          role: 'user',
+          content: `Build an n8n-style AI automation workflow graph for this requirement:\n"${prompt}"\n\nAllowed node kinds: ${validKinds}. Return JSON with name, description, nodes, and edges.`,
+        },
+      ],
+      undefined,
+      { jsonMode: true, maxTokens: 3000 }
+    );
+    generatedText = routed.content;
+  } else {
+    const ai = getAiClient();
+    const response = await withTransientRetry(() =>
+      ai.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `Build an n8n-style AI automation workflow graph for this requirement:\n"${prompt}"\n\nAllowed node kinds: ${validKinds}.`,
       config: {
@@ -395,9 +510,11 @@ export async function generateN8nWorkflowFromPrompt(
         },
       },
     })
-  );
+    );
+    generatedText = response.text ?? '{}';
+  }
 
-  const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+  const parsed = parseModelJson<{
     name?: string;
     description?: string;
     nodes?: Array<{
@@ -456,6 +573,24 @@ export async function runAiAgentNodeWithGemini(
   systemPrompt: string,
   inputContext: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'You are a workflow AI agent. Return a concise JSON object with keys intentSummary, generatedCopy, recommendedTags (array), confidenceNote.',
+        },
+        {
+          role: 'user',
+          content: `System Objective: ${systemPrompt}\n\nUpstream Node Payload:\n${JSON.stringify(inputContext, null, 2)}`,
+        },
+      ],
+      undefined,
+      { jsonMode: true, maxTokens: 1200 }
+    );
+    return parseModelJson<Record<string, unknown>>(routed.content);
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
@@ -484,6 +619,24 @@ export async function runAiClassifierNodeWithGemini(
   categoriesCsv: string,
   inputPayload: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'Classify the supplied data into exactly one of the provided categories. Return JSON only with category, confidence (0 to 1), and reasoning.',
+        },
+        {
+          role: 'user',
+          content: `Categories: ${categoriesCsv}\n\nPayload:\n${JSON.stringify(inputPayload, null, 2)}`,
+        },
+      ],
+      undefined,
+      { jsonMode: true, maxTokens: 700 }
+    );
+    return parseModelJson<Record<string, unknown>>(routed.content);
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
@@ -511,6 +664,31 @@ export async function runAiExtractorNodeWithGemini(
   fieldsCsv: string,
   inputPayload: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
+  if (hasOpenRouterApiKey()) {
+    const routed = await openRouterChat(
+      [
+        {
+          role: 'system',
+          content: 'Extract the requested fields from the supplied payload. Return JSON only with extractedSummary and fieldsJson (a JSON string containing the extracted key-value object). Do not invent missing values.',
+        },
+        {
+          role: 'user',
+          content: `Fields to extract: ${fieldsCsv}\n\nPayload:\n${JSON.stringify(inputPayload, null, 2)}`,
+        },
+      ],
+      undefined,
+      { jsonMode: true, maxTokens: 900 }
+    );
+    const parsed = parseModelJson<{ extractedSummary?: string; fieldsJson?: string }>(routed.content);
+    let fieldsObj: Record<string, unknown> = {};
+    try {
+      fieldsObj = parsed.fieldsJson ? JSON.parse(parsed.fieldsJson) : {};
+    } catch {
+      fieldsObj = { raw: parsed.fieldsJson ?? '' };
+    }
+    return { extractedSummary: parsed.extractedSummary ?? '', ...fieldsObj };
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
