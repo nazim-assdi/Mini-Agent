@@ -236,11 +236,15 @@ export async function openRouterChat(
 
   if (!response.ok || payload.error || !payload.choices?.[0]?.message) {
     const providerMessage = payload.error?.message || `HTTP ${response.status}`;
+    const effectiveCode = Number(payload.error?.code ?? response.status);
     const lower = providerMessage.toLowerCase();
-    if (response.status === 402 || lower.includes('insufficient credit') || lower.includes('credits exhausted') || lower.includes('balance')) {
+    if (effectiveCode === 402 || lower.includes('insufficient credit') || lower.includes('credits exhausted') || lower.includes('balance')) {
       throw new Error('OpenRouter account balance or API-key credit limit is exhausted. Model fallback cannot bypass the shared gateway balance; add credits or change the key.');
     }
-    throw new Error(`OpenRouter could not complete the request after trying the configured fallback models: ${providerMessage}`);
+    if (effectiveCode === 401) {
+      throw new Error('OpenRouter rejected the API key. Check the saved key in AI Gateway settings.');
+    }
+    throw new Error(`OpenRouter could not complete the request after trying the configured fallback models (code ${effectiveCode}): ${providerMessage}`);
   }
 
   const message = payload.choices?.[0]?.message;
