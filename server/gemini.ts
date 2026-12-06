@@ -8,7 +8,7 @@ import type {
 } from '../src/types/omniagent.ts';
 import { retrieveRelevantKnowledge } from './guardrails.ts';
 import { layoutWorkflowNodes, WORKFLOW_NODE_CATALOG } from './workflowEngine.ts';
-import { hasOpenRouterApiKey, openRouterChat } from './aiGateway.ts';
+import { hasOpenRouterApiKey, openRouterChat, openRouterTranscribe } from './aiGateway.ts';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -363,6 +363,11 @@ export async function transcribeAudioWithGemini(
   base64Audio: string,
   mimeType: string
 ): Promise<string> {
+  if (hasOpenRouterApiKey()) {
+    const result = await openRouterTranscribe(base64Audio, mimeType);
+    return result.transcript;
+  }
+
   const ai = getAiClient();
   const response = await withTransientRetry(() =>
     ai.models.generateContent({
