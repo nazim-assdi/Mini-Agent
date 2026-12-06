@@ -9,9 +9,11 @@ import {
   getAllWorkflowGraphs,
   getDashboardSnapshot,
   getDecryptedVaultSecret,
+  getAiGatewayModelPriority,
   getGuardrailConfig,
   getWorkflowGraphById,
   saveVaultField,
+  saveAiGatewayModelPriority,
   saveWorkflowGraph,
   updateGuardrailConfig,
   VAULT_SCHEMA,
@@ -22,6 +24,7 @@ import {
   planCommandWithGemini,
   transcribeAudioWithGemini,
 } from './server/gemini.ts';
+import { getOpenRouterModelCatalog, hasOpenRouterApiKey, openRouterChat } from './server/aiGateway.ts';
 import { evaluateAdSpendGuardrail } from './server/guardrails.ts';
 import {
   executePlannedTools,
@@ -40,6 +43,88 @@ app.use(express.json({ limit: '15mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+
+// Unified AI gateway: one OpenRouter API key, live model catalogue and ordered model failover.
+app.get('/api/ai/status', (_req, res) => {
+  try {
+    const keyField = getDashboardSnapshot().vaultFields.find(
+      (field) => field.platform === 'openrouter' && field.fieldKey === 'api_key'
+    );
+    res.json({
+      configured: hasOpenRouterApiKey(),
+      keyPreview: keyField?.maskedPreview ?? '',
+      modelPriority: getAiGatewayModelPriority(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to read AI gateway status.' });
+  }
+});
+
+app.get('/api/ai/models', async (_req, res) => {
+  try {
+    const models = await getOpenRouterModelCatalog(true);
+    res.json({ models, modelPriority: getAiGatewayModelPriority() });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Could not load OpenRouter models.' });
+  }
+});
+
+app.put('/api/ai/routing', async (req, res) => {
+  try {
+    const raw = Array.isArray(req.body?.models) ? req.body.models : [];
+    const catalog = await getOpenRouterModelCatalog();
+    const allowed = new Set(catalog.map((model) => model.id));
+    const selected = raw.filter((id: unknown): id is string => typeof id === 'string' && allowed.has(id));
+    if (selected.length === 0) {
+      res.status(400).json({ error: 'Choose at least one model from the available catalogue.' });
+      return;
+    }
+    const saved = saveAiGatewayModelPriority(selected);
+    appendAuditLog('info', 'openrouter', 'AI fallback priority updated', `${saved.length} model(s) in ordered fallback chain.`);
+    res.json({ modelPriority: saved });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not save AI routing preferences.' });
+  }
+});
+
+app.post('/api/ai/chat', async (req, res) => {
+  try {
+    const prompt = String(req.body?.message ?? '').trim();
+    if (!prompt) {
+      res.status(400).json({ error: 'Enter a prompt before running the AI request.' });
+      return;
+    }
+    if (prompt.length > 30000) {
+      res.status(413).json({ error: 'Prompt is too long. Keep it under 30,000 characters.' });
+      return;
+    }
+    const requestedModels = Array.isArray(req.body?.models)
+      ? req.body.models.filter((id: unknown): id is string => typeof id === 'string').slice(0, 20)
+      : undefined;
+    const systemPrompt = String(req.body?.systemPrompt ?? '').trim().slice(0, 6000);
+    const temperature = Math.min(1.5, Math.max(0, Number(req.body?.temperature ?? 0.25)));
+    const maxTokens = Math.min(4096, Math.max(128, Math.round(Number(req.body?.maxTokens ?? 1400))));
+    const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    messages.push({ role: 'user', content: prompt });
+
+    const result = await openRouterChat(messages, requestedModels, { temperature, maxTokens });
+    const firstRequested = requestedModels?.[0] || getAiGatewayModelPriority()[0];
+    const fallbackUsed = Boolean(firstRequested && result.model !== firstRequested);
+    appendAuditLog(
+      'info',
+      'openrouter',
+      fallbackUsed ? 'AI model fallback completed' : 'AI request completed',
+      `Served by ${result.model}${result.provider ? ` · ${result.provider}` : ''}`
+    );
+    res.json({ ...result, fallbackUsed });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'AI request failed.';
+    appendAuditLog('error', 'openrouter', 'AI request failed', message.slice(0, 240));
+    res.status(502).json({ error: message });
+  }
 });
 
 app.get('/api/dashboard', (_req, res) => {
