@@ -7,6 +7,7 @@ import { ApprovalQueueView } from './components/ApprovalQueueView';
 import { TrackersView } from './components/TrackersView';
 import { CredentialsVaultView } from './components/CredentialsVaultView';
 import { WorkflowStudioView } from './components/WorkflowStudioView';
+import { AIGatewayView } from './components/AIGatewayView';
 import { ExecutionsView } from './components/ExecutionsView';
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -16,6 +17,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   approvals: 'Approval Queue',
   trackers: 'Knowledge & CRM',
   vault: 'Credentials Vault',
+  'ai-gateway': 'Unified AI Gateway',
 };
 
 export default function App() {
@@ -212,6 +214,9 @@ export default function App() {
               )}
               {activeTab === 'vault' && (
                 <CredentialsVaultView snapshot={snapshot} onRefreshSnapshot={setSnapshot} />
+              )}
+              {activeTab === 'ai-gateway' && (
+                <AIGatewayView snapshot={snapshot} onRefreshSnapshot={setSnapshot} />
               )}
             </>
           )}
