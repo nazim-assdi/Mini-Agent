@@ -8,7 +8,8 @@ import type {
 } from '../src/types/omniagent.ts';
 import { retrieveRelevantKnowledge } from './guardrails.ts';
 import { layoutWorkflowNodes, WORKFLOW_NODE_CATALOG } from './workflowEngine.ts';
-import { getAiGatewayModelPriority, hasOpenRouterApiKey, openRouterChat, openRouterTranscribe } from './aiGateway.ts';
+import { getAiGatewayModelPriority } from './db.ts';
+import { hasOpenRouterApiKey, openRouterChat, openRouterTranscribe } from './aiGateway.ts';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
