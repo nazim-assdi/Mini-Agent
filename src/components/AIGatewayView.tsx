@@ -318,7 +318,7 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
           </form>
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-700/70 bg-slate-900/60 p-3 text-[11px] leading-5 text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            API requests are sent from your server. Avoid placing this key in frontend environment variables, workflow JSON, or public repositories.
+            API requests are sent from your server. Avoid placing this key in frontend environment variables, workflow JSON, or public repositories. For restart-safe decryption, set a stable VAULT_MASTER_KEY in the server environment before saving credentials; otherwise the existing vault uses an in-memory fallback key.
           </div>
         </section>
 
