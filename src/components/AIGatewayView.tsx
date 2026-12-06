@@ -34,6 +34,7 @@ interface GatewayModel {
   promptPricePerMillion: number | null;
   completionPricePerMillion: number | null;
   supportsTools: boolean;
+  supportsJson: boolean;
   description: string;
 }
 
@@ -385,7 +386,7 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-slate-500">
                     <span>{model.contextLength ? `${Math.round(model.contextLength / 1000)}k context` : 'Context n/a'}</span>
-                    <span>{model.supportsTools ? 'Tool capable' : 'Text chat'}</span>
+                    <span>{model.supportsTools ? 'Tool capable' : 'Text chat'}{model.supportsJson ? ' · JSON' : ''}</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 text-[10px]">
                     <div className="rounded-md bg-black/20 px-2 py-1.5"><span className="block text-slate-500">Input / 1M</span><span className="text-slate-300">{formatPrice(model.promptPricePerMillion)}</span></div>
