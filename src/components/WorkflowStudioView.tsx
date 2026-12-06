@@ -193,6 +193,7 @@ export function WorkflowStudioView({
   const [isDraggingBar, setIsDraggingBar] = useState(false);
   const [barScrollX, setBarScrollX] = useState<number>(0);
   const [inspectorIoTab, setInspectorIoTab] = useState<'output' | 'input'>('output');
+  const [aiModelOptions, setAiModelOptions] = useState<Array<{ id: string; name: string }>>([]);
 
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const barHeaderRef = useRef<HTMLElement | null>(null);
@@ -235,6 +236,27 @@ export function WorkflowStudioView({
   const suppressBarClickRef = useRef(false);
 
   const initialFitDoneRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/ai/models')
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.models)) {
+          setAiModelOptions(data.models.map((model: { id: string; name?: string }) => ({
+            id: model.id,
+            name: model.name || model.id,
+          })));
+        }
+      })
+      .catch(() => {
+        // The AI Gateway page explains connection and model catalogue errors in detail.
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (requestedWorkflowId) {
@@ -1872,7 +1894,29 @@ export function WorkflowStudioView({
                 />
               </div>
 
-              {Object.entries(selectedNode.config).map(([key, val]) => {
+              {selectedNode.kind === 'gemini_ai_agent' && (
+                <div>
+                  <label htmlFor="cfg-ai-model" className="mb-1 block text-xs text-slate-400">
+                    Preferred AI Model
+                  </label>
+                  <select
+                    id="cfg-ai-model"
+                    value={String(selectedNode.config.model || '')}
+                    onChange={(event) => updateSelectedNodeConfig('model', event.target.value)}
+                    className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500"
+                  >
+                    <option value="">Use global AI fallback route</option>
+                    {aiModelOptions.map((model) => (
+                      <option key={model.id} value={model.id}>{model.name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10px] leading-4 text-slate-500">
+                    This model is tried first. Saved backup models are automatically appended after it.
+                  </p>
+                </div>
+              )}
+
+              {Object.entries(selectedNode.config).filter(([key]) => key !== 'model').map(([key, val]) => {
                 const isCode = key === 'jsCode';
                 const isMultiline =
                   isCode ||
