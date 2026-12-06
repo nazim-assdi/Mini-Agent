@@ -89,6 +89,27 @@ app.put('/api/ai/routing', async (req, res) => {
   }
 });
 
+app.post('/api/ai/test', async (_req, res) => {
+  try {
+    const result = await openRouterChat(
+      [{ role: 'user', content: 'Reply with exactly: Mini Agent AI gateway connection successful.' }],
+      undefined,
+      { temperature: 0, maxTokens: 48 }
+    );
+    appendAuditLog(
+      'info',
+      'openrouter',
+      'AI gateway live connection test passed',
+      `Connected via ${result.model}${result.provider ? ` · ${result.provider}` : ''}`
+    );
+    res.json({ ok: true, model: result.model, provider: result.provider, usage: result.usage, reply: result.content });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'AI gateway test failed.';
+    appendAuditLog('error', 'openrouter', 'AI gateway connection test failed', message.slice(0, 240));
+    res.status(502).json({ error: message });
+  }
+});
+
 app.post('/api/ai/chat', async (req, res) => {
   try {
     const prompt = String(req.body?.message ?? '').trim();
