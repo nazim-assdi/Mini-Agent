@@ -8,6 +8,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -17,7 +18,8 @@ export type NavTab =
   | 'command'
   | 'approvals'
   | 'trackers'
-  | 'vault';
+  | 'vault'
+  | 'ai-gateway';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -36,6 +38,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard
   { id: 'approvals', label: 'Approval Queue', icon: CheckSquare },
   { id: 'trackers', label: 'Knowledge & CRM', icon: Database },
   { id: 'vault', label: 'Credentials', icon: KeyRound },
+  { id: 'ai-gateway', label: 'AI Gateway · 20 Models', icon: Sparkles },
 ];
 
 export function Sidebar({
