@@ -11,7 +11,7 @@ import { AIGatewayView } from './components/AIGatewayView';
 import { ExecutionsView } from './components/ExecutionsView';
 
 const TAB_TITLES: Record<NavTab, string> = {
-  studio: 'n8n Workflow Canvas',
+  studio: 'Workflow Studio',
   executions: 'Executions History',
   command: 'Command Center',
   approvals: 'Approval Queue',
@@ -179,7 +179,7 @@ export default function App() {
           {loading ? (
             <div className="m-6 bg-[#121823] border border-slate-800/80 rounded-xl p-12 flex items-center justify-center gap-3 text-sm text-slate-400">
               <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-              <span>Loading OmniAgent workspace...</span>
+              <span>Loading Mini Agent workspace...</span>
             </div>
           ) : loadError || !snapshot ? (
             <div className="m-6 bg-[#121823] border border-rose-500/30 rounded-xl p-8 text-center space-y-3">
