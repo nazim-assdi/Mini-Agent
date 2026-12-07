@@ -955,7 +955,13 @@ export async function executeWorkflowGraphRun(
       continue;
     }
 
-    try {
+    const nodeSettings = node.settings ?? {};
+    const maxAttempts = nodeSettings.retryOnFail
+      ? Math.min(5, Math.max(1, Number(nodeSettings.maxTries || 3)))
+      : 1;
+    let lastNodeError: unknown = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
       let output: Record<string, unknown> = {};
       let status: NodeExecutionOutput['status'] = 'success';
 
@@ -1025,6 +1031,86 @@ export async function executeWorkflowGraphRun(
             matches[0]?.doc.content ||
             'Matched knowledge base guidelines for client inquiry.',
         };
+      } else if (node.kind === 'filter_items') {
+        const sourceItems = Array.isArray(nodeInput.items) ? nodeInput.items : [nodeInput];
+        const field = String(cfg.field || 'status');
+        const operator = String(cfg.operator || 'equals');
+        const expected = String(cfg.value ?? '');
+        const items = sourceItems.filter((item) => {
+          const record = item && typeof item === 'object' && !Array.isArray(item)
+            ? item as Record<string, unknown>
+            : { value: item };
+          return evaluateIfCondition(field, operator, expected, record).passed;
+        });
+        output = { ...nodeInput, items, count: items.length, filteredOut: sourceItems.length - items.length };
+      } else if (node.kind === 'sort_items') {
+        const sourceItems = Array.isArray(nodeInput.items) ? nodeInput.items : [nodeInput];
+        const field = String(cfg.field || 'createdAt');
+        const direction = String(cfg.direction || 'asc') === 'desc' ? -1 : 1;
+        const readValue = (item: unknown): unknown => field.split('.').reduce<unknown>(
+          (value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
+          item
+        );
+        const items = [...sourceItems].sort((left, right) => {
+          const a = readValue(left);
+          const b = readValue(right);
+          if (a === b) return 0;
+          if (a === undefined || a === null) return 1;
+          if (b === undefined || b === null) return -1;
+          const numericA = Number(a);
+          const numericB = Number(b);
+          if (String(a).trim() !== '' && String(b).trim() !== '' && Number.isFinite(numericA) && Number.isFinite(numericB)) {
+            return (numericA - numericB) * direction;
+          }
+          return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' }) * direction;
+        });
+        output = { ...nodeInput, items, count: items.length, sortedBy: field, direction: direction === 1 ? 'asc' : 'desc' };
+      } else if (node.kind === 'limit_items') {
+        const sourceItems = Array.isArray(nodeInput.items) ? nodeInput.items : [nodeInput];
+        const maxItems = Math.min(10000, Math.max(0, Math.round(Number(cfg.maxItems ?? 10))));
+        const offset = Math.min(sourceItems.length, Math.max(0, Math.round(Number(cfg.offset ?? 0))));
+        const keep = String(cfg.keep || 'first');
+        const available = sourceItems.slice(offset);
+        const items = keep === 'last' ? available.slice(-maxItems || available.length) : available.slice(0, maxItems);
+        output = { ...nodeInput, items, count: items.length, totalItems: sourceItems.length, offset, limit: maxItems };
+      } else if (node.kind === 'aggregate_items') {
+        const sourceItems = Array.isArray(nodeInput.items) ? nodeInput.items : [nodeInput];
+        const operation = String(cfg.operation || 'count');
+        const field = String(cfg.field || '');
+        const groupBy = String(cfg.groupBy || '');
+        const readValue = (item: unknown, path: string): unknown => path.split('.').filter(Boolean).reduce<unknown>(
+          (value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
+          item
+        );
+        const groups = new Map<string, unknown[]>();
+        for (const item of sourceItems) {
+          const key = groupBy ? String(readValue(item, groupBy) ?? 'undefined') : 'all';
+          groups.set(key, [...(groups.get(key) ?? []), item]);
+        }
+        const results = [...groups.entries()].map(([group, items]) => {
+          const values = field ? items.map((item) => Number(readValue(item, field))).filter(Number.isFinite) : [];
+          let value: number | unknown = items.length;
+          if (operation === 'sum') value = values.reduce((sum, item) => sum + item, 0);
+          if (operation === 'average') value = values.length ? values.reduce((sum, item) => sum + item, 0) / values.length : 0;
+          if (operation === 'min') value = values.length ? Math.min(...values) : null;
+          if (operation === 'max') value = values.length ? Math.max(...values) : null;
+          return { ...(groupBy ? { group } : {}), operation, value, count: items.length };
+        });
+        output = { ...nodeInput, aggregate: results, count: sourceItems.length, groups: results.length };
+      } else if (node.kind === 'split_out') {
+        const path = String(cfg.fieldToSplitOut || 'items');
+        const source = path.split('.').filter(Boolean).reduce<unknown>(
+          (value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
+          nodeInput
+        );
+        if (!Array.isArray(source)) throw new Error(`Split Out field "${path}" is not an array.`);
+        const includeOtherFields = cfg.includeOtherFields !== false && cfg.includeOtherFields !== 'false';
+        const items = source.map((value, index) => ({
+          ...(includeOtherFields ? nodeInput : {}),
+          item: value,
+          itemIndex: index,
+        }));
+        output = { ...nodeInput, items, count: items.length, splitField: path };
       } else if (node.kind === 'set_fields') {
         const fieldName = String(cfg.fieldName || 'result').trim() || 'result';
         const resolvedValue = resolveExpressions(
@@ -1516,6 +1602,9 @@ export async function executeWorkflowGraphRun(
         };
       }
 
+      if (nodeSettings.alwaysOutputData && Object.keys(output).length === 0) {
+        output = { ...nodeInput };
+      }
       const durationMs = Math.max(1, Date.now() - startMs);
       const resultObj: NodeExecutionOutput = {
         nodeId: node.id,
@@ -1547,8 +1636,90 @@ export async function executeWorkflowGraphRun(
               : 'completed',
         timestamp: new Date().toISOString(),
       });
+      lastNodeError = null;
+      break;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Node execution error';
+      lastNodeError = err;
+      if (attempt < maxAttempts) {
+        const delayMs = Math.min(10000, Math.max(100, Number(nodeSettings.waitBetweenTriesMs ?? 1000)));
+        executionSteps.push({
+          id: uid('stp'),
+          platform: 'orchestrator',
+          title: `${node.label} retry ${attempt}/${maxAttempts - 1}`,
+          detail: `Attempt failed: ${err instanceof Error ? err.message : String(err)} · retrying in ${delayMs}ms`,
+          status: 'running',
+          timestamp: new Date().toISOString(),
+        });
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    }
+
+    if (lastNodeError !== null) {
+      const msg = lastNodeError instanceof Error ? lastNodeError.message : 'Node execution error';
+      const onError = nodeSettings.onError || 'stopWorkflow';
+      if (onError === 'continue' || onError === 'continueErrorOutput') {
+        const errorOutput = onError === 'continueErrorOutput'
+          ? { ...nodeInput, error: { message: msg, nodeId: node.id, nodeName: node.label }, _errorNode: node.label }
+          : { ...nodeInput, _errorHandled: true, _errorMessage: msg, _errorNode: node.label };
+        const continuedResult: NodeExecutionOutput = {
+          nodeId: node.id,
+          status: 'success',
+          durationMs: Math.max(1, Date.now() - startMs),
+          itemsCount: 1,
+          input: inputSnapshot,
+          output: errorOutput,
+          error: msg,
+        };
+        nodeResults[node.id] = continuedResult;
+        nodeOutputsByName[node.label] = errorOutput;
+        activeHandlesByNode.set(node.id, new Set(['main']));
+        executionSteps.push({
+          id: uid('stp'),
+          platform: 'orchestrator',
+          title: `${node.label} · continued after error`,
+          detail: `All ${maxAttempts} attempt(s) failed. Error passed to the next node using the "${onError}" policy: ${msg}`,
+          status: 'completed',
+          timestamp: new Date().toISOString(),
+        });
+      } else {
+        nodeResults[node.id] = {
+          nodeId: node.id,
+          status: 'error',
+          durationMs: Math.max(1, Date.now() - startMs),
+          itemsCount: 0,
+          input: inputSnapshot,
+          output: {},
+          error: msg,
+        };
+        activeHandlesByNode.set(node.id, new Set());
+        const failedGraph: WorkflowGraph = {
+          ...graph,
+          lastExecution: {
+            runId,
+            status: 'Failed',
+            executedAt: now,
+            nodeResults,
+          },
+        };
+        saveWorkflowGraph(failedGraph);
+        recordWorkflowExecution({
+          id: runId,
+          workflowId: graph.id,
+          workflowName: graph.name,
+          triggerSource,
+          status: 'Failed',
+          durationMs: Math.max(1, Date.now() - runStartMs),
+          nodeResults,
+          startedAt: now,
+        });
+        appendAuditLog('error', 'orchestrator', `Workflow node failed: ${node.label}`, msg);
+        throw new Error(msg);
+      }
+    }
+  }
+
+  const finalStatus: NonNullable<WorkflowGraph['lastExecution']>['status'] = blockedByGuardrail
       nodeResults[node.id] = {
         nodeId: node.id,
         status: 'error',
