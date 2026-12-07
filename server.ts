@@ -774,6 +774,50 @@ app.post('/api/workflow-graphs/:id/execute-node/:nodeId', async (req, res) => {
   }
 });
 
+// Replay a failed node against its captured production input, while reusing successful upstream outputs.
+app.post('/api/workflow-executions/:runId/debug-replay', async (req, res) => {
+  try {
+    const nodeId = String(req.body?.nodeId ?? '').trim();
+    if (!nodeId) {
+      res.status(400).json({ error: 'A failed node ID is required for debug replay.' });
+      return;
+    }
+    const row = db.prepare('SELECT workflow_id, node_results_json FROM workflow_executions WHERE id = ?')
+      .get(req.params.runId) as { workflow_id: string; node_results_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Execution record not found.' });
+      return;
+    }
+    const previousResults = JSON.parse(row.node_results_json) as Record<string, import('./src/types/omniagent.ts').NodeExecutionOutput>;
+    const failedNode = previousResults[nodeId];
+    if (!failedNode || failedNode.status !== 'error') {
+      res.status(400).json({ error: 'Only a node that failed in this execution can be debug-replayed.' });
+      return;
+    }
+    const graph = getWorkflowGraphById(row.workflow_id);
+    if (!graph) {
+      res.status(404).json({ error: 'The workflow for this execution no longer exists.' });
+      return;
+    }
+    const replayed = await executeWorkflowGraphRun(
+      graph,
+      failedNode.input ?? {},
+      'manual',
+      { targetNodeId: nodeId, seedResults: previousResults }
+    );
+    appendAuditLog('info', 'orchestrator', 'Execution debug replay requested', `${graph.name} · ${nodeId} · source run ${req.params.runId}`);
+    res.json({
+      workflowGraph: replayed,
+      sourceRunId: req.params.runId,
+      replayedNodeId: nodeId,
+      snapshot: getDashboardSnapshot(),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Execution debug replay failed.';
+    res.status(500).json({ error: message, snapshot: getDashboardSnapshot() });
+  }
+});
+
 // Live n8n Webhook Trigger endpoint
 app.all('/api/hooks/:hookPath', async (req, res) => {
   try {
