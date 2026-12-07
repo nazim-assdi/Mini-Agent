@@ -202,6 +202,56 @@ test('workflow preflight detects missing triggers, cycles and risky actions with
   assert.ok(validateWorkflowGraph(cyclic).some((issue) => issue.title === 'Circular connection'));
 });
 
+test('unknown n8n node types are preserved and reported as unsupported instead of becoming AI Agents', () => {
+  const imported = fromN8nWorkflowJson({
+    name: 'Community Node Import',
+    active: true,
+    nodes: [
+      {
+        id: 'trigger',
+        name: 'Manual Trigger',
+        type: 'n8n-nodes-base.manualTrigger',
+        typeVersion: 1,
+        position: [0, 0],
+        parameters: {},
+      },
+      {
+        id: 'community',
+        name: 'Community Enrichment',
+        type: 'n8n-nodes-some-community.enrich',
+        typeVersion: 3,
+        position: [280, 0],
+        parameters: { endpoint: 'https://example.com/enrich', nested: { mode: 'strict' } },
+      },
+    ],
+    connections: {
+      'Manual Trigger': { main: [[{ node: 'Community Enrichment', type: 'main', index: 0 }]] },
+    },
+  });
+  const unknown = imported.nodes.find((node) => node.id === 'community');
+  assert.ok(unknown);
+  assert.equal(unknown.kind, 'unsupported_node');
+  assert.equal(unknown.config.originalN8nType, 'n8n-nodes-some-community.enrich');
+  assert.equal(unknown.config.originalTypeVersion, 3);
+  assert.deepEqual(JSON.parse(String(unknown.config.originalParametersJson)), {
+    endpoint: 'https://example.com/enrich',
+    nested: { mode: 'strict' },
+  });
+  assert.ok(validateWorkflowGraph(imported).some((issue) => issue.title === 'Unsupported n8n node'));
+
+  const exported = toN8nWorkflowJson(imported) as {
+    nodes: Array<{ id: string; type: string; typeVersion: number; parameters: Record<string, unknown> }>;
+  };
+  const exportedUnknown = exported.nodes.find((node) => node.id === 'community');
+  assert.ok(exportedUnknown);
+  assert.equal(exportedUnknown.type, 'n8n-nodes-some-community.enrich');
+  assert.equal(exportedUnknown.typeVersion, 3);
+  assert.deepEqual(exportedUnknown.parameters, {
+    endpoint: 'https://example.com/enrich',
+    nested: { mode: 'strict' },
+  });
+});
+
 test('n8n JSON round-trip preserves node notes and retry/error settings', () => {
   const graph: WorkflowGraph = {
     id: 'wf_settings',
