@@ -168,6 +168,10 @@ export function WorkflowStudioView({
   } | null>(null);
   const [cursorWorldPos, setCursorWorldPos] = useState<{ x: number; y: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [nodeSearchQuery, setNodeSearchQuery] = useState('');
+  const [inspectorTab, setInspectorTab] = useState<'parameters' | 'settings'>('parameters');
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandSearch, setCommandSearch] = useState('');
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [flowMenuOpen, setFlowMenuOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
@@ -291,6 +295,16 @@ export function WorkflowStudioView({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(true);
+        setCommandSearch('');
+        return;
+      }
+      if (e.key === 'Escape' && commandPaletteOpen) {
+        setCommandPaletteOpen(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -639,6 +653,24 @@ export function WorkflowStudioView({
       nodes: draftGraph.nodes.map((n) =>
         n.id === selectedNodeId ? { ...n, ...patch } : n
       ),
+    });
+  }
+
+  function updateSelectedNodeSettings(patch: NonNullable<WorkflowNodeData['settings']>) {
+    if (!draftGraph || !selectedNodeId) return;
+    const node = draftGraph.nodes.find((n) => n.id === selectedNodeId);
+    if (!node) return;
+    updateSelectedNode({
+      settings: {
+        retryOnFail: false,
+        maxTries: 3,
+        waitBetweenTriesMs: 1000,
+        onError: 'stopWorkflow',
+        alwaysOutputData: false,
+        executeOnce: false,
+        ...(node.settings || {}),
+        ...patch,
+      },
     });
   }
 
@@ -1082,6 +1114,19 @@ export function WorkflowStudioView({
   const exportedJsonText = draftGraph
     ? JSON.stringify(toN8nWorkflowJson(draftGraph), null, 2)
     : '{}';
+  const commandActions = [
+    { label: 'Add node', hint: 'Open the searchable node library', run: () => { setPaletteOpen(true); setAiPanelOpen(false); setCommandPaletteOpen(false); } },
+    { label: 'Create workflow with AI', hint: 'Describe an automation in plain language', run: () => { setAiPanelOpen(true); setPaletteOpen(false); setCommandPaletteOpen(false); } },
+    { label: 'Save workflow', hint: 'Persist the current canvas', run: () => { setCommandPaletteOpen(false); void handleSaveGraph(); } },
+    { label: 'Execute workflow', hint: 'Run the active workflow', run: () => { setCommandPaletteOpen(false); void handleExecuteWorkflow('manual'); } },
+    { label: 'Auto layout', hint: 'Arrange nodes and connections', run: () => { setCommandPaletteOpen(false); handleAutoLayout(); } },
+    { label: 'Import workflow JSON', hint: 'Import an n8n workflow', run: () => { setCommandPaletteOpen(false); setImportModalOpen(true); } },
+    { label: 'Export workflow JSON', hint: 'Export a workflow file', run: () => { setCommandPaletteOpen(false); setExportModalOpen(true); } },
+    { label: 'Open executions', hint: 'Review past workflow runs', run: () => { setCommandPaletteOpen(false); onNavigate('executions'); } },
+  ];
+  const filteredCommands = commandActions.filter((action) =>
+    `${action.label} ${action.hint}`.toLowerCase().includes(commandSearch.toLowerCase())
+  );
 
   return (
     <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B0F17]">
@@ -1243,6 +1288,20 @@ export function WorkflowStudioView({
 
             <button
               type="button"
+              onClick={() => {
+                setCommandPaletteOpen(true);
+                setCommandSearch('');
+              }}
+              title="Command palette (Ctrl/⌘ K)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Quick Actions</span>
+              <kbd className="rounded bg-slate-900 px-1 py-0.5 text-[9px] text-slate-500">Ctrl K</kbd>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setImportModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
             >
@@ -1281,6 +1340,53 @@ export function WorkflowStudioView({
           </div>
         </div>
       </header>
+
+        {commandPaletteOpen && (
+          <div
+            className="absolute inset-0 z-50 flex items-start justify-center bg-black/60 px-3 pt-[12vh] backdrop-blur-[2px]"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandPaletteOpen(false); }}
+          >
+            <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-700 bg-[#101722] shadow-2xl">
+              <div className="border-b border-slate-800 p-3">
+                <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0B0F17] px-3">
+                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-blue-400"/>
+                  <input
+                    autoFocus
+                    type="search"
+                    value={commandSearch}
+                    onChange={(event) => setCommandSearch(event.target.value)}
+                    placeholder="Search actions, workflows, nodes…"
+                    className="h-12 min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500"
+                  />
+                  <kbd className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-500">ESC</kbd>
+                </div>
+              </div>
+              <div className="max-h-[55vh] overflow-y-auto p-2">
+                <p className="px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Quick actions</p>
+                {filteredCommands.length === 0 ? (
+                  <p className="px-3 py-8 text-center text-xs text-slate-500">No actions match your search.</p>
+                ) : filteredCommands.map((action) => (
+                  <button
+                    key={action.label}
+                    type="button"
+                    onClick={action.run}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-slate-800/80"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-slate-100">{action.label}</span>
+                      <span className="mt-0.5 block text-[11px] text-slate-500">{action.hint}</span>
+                    </span>
+                    <span className="text-slate-600">↵</span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-800 px-4 py-2.5 text-[10px] text-slate-500">
+                <span>Mini Agent command center</span>
+                <span>Navigate · Build · Run</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Floating Flow Actions Popover */}
         {flowMenuOpen && draftGraph && (
@@ -1388,12 +1494,27 @@ export function WorkflowStudioView({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            {(['trigger', 'ai', 'logic', 'action'] as const).map((cat) => (
+            <div className="relative">
+              <input
+                type="search"
+                value={nodeSearchQuery}
+                onChange={(event) => setNodeSearchQuery(event.target.value)}
+                placeholder="Search nodes…"
+                aria-label="Search workflow nodes"
+                className="w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-blue-500"
+              />
+            </div>
+            {(['trigger', 'ai', 'logic', 'action'] as const).map((cat) => {
+              const filtered = WORKFLOW_NODE_CATALOG.filter((node) =>
+                node.category === cat && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+              );
+              if (filtered.length === 0) return null;
+              return (
               <div key={cat} className="space-y-1">
                 <p className="text-[11px] font-medium text-slate-500 px-1">
                   {getCategoryLabel(cat)}
                 </p>
-                {WORKFLOW_NODE_CATALOG.filter((n) => n.category === cat).map((entry) => (
+                {filtered.map((entry) => (
                   <button
                     key={entry.kind}
                     type="button"
@@ -1405,7 +1526,13 @@ export function WorkflowStudioView({
                   </button>
                 ))}
               </div>
-            ))}
+              );
+            })}
+            {WORKFLOW_NODE_CATALOG.filter((node) =>
+              `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+            ).length === 0 && (
+              <p className="rounded-lg border border-dashed border-slate-700 px-3 py-5 text-center text-[11px] text-slate-500">No matching nodes. Try another search.</p>
+            )}
           </aside>
         )}
 
