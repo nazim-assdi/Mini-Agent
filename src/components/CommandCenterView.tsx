@@ -7,7 +7,6 @@ import {
   MicOff,
   Play,
   ShieldAlert,
-  SquareTerminal,
 } from 'lucide-react';
 import type { AgentTask, DashboardSnapshot, PlatformId } from '../types/omniagent';
 import { formatShortTime, PLATFORM_LABELS, PlatformIcon, StatusIndicator } from './PlatformMeta';
@@ -49,7 +48,6 @@ export function CommandCenterView({
   const [transcribing, setTranscribing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string>(snapshot.tasks[0]?.id ?? '');
-  const [thumbError, setThumbError] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -317,7 +315,7 @@ export function CommandCenterView({
       {/* Live Execution Monitor + Browser / Media Preview */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Left: Task Queue & Step-by-Step Thought Trace */}
-        <section className="xl:col-span-7 bg-[#121823] border border-slate-800/80 rounded-xl flex flex-col overflow-hidden">
+        <section className="xl:col-span-12 bg-[#121823] border border-slate-800/80 rounded-xl flex flex-col overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-800/80 flex items-center justify-between gap-4">
             <h2 className="font-display text-sm font-semibold text-slate-100">
               Live Execution Monitor
@@ -405,89 +403,20 @@ export function CommandCenterView({
           )}
         </section>
 
-        {/* Right: Playwright Browser & YouTube Studio Preview */}
-        <section className="xl:col-span-5 bg-[#121823] border border-slate-800/80 rounded-xl flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800/80 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <SquareTerminal className="w-4 h-4 text-blue-400" />
-              <h2 className="font-display text-sm font-semibold text-slate-100">
-                Agent Surface Preview
-              </h2>
-            </div>
-            <span className="text-xs text-slate-400">Playwright & YouTube Asset</span>
-          </div>
-
-          <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="relative rounded-lg overflow-hidden bg-[#0B0F17] aspect-video">
-                {!thumbError ? (
-                  <img
-                    src="/src/assets/images/youtube_preview_thumb_1796293258525.jpg"
-                    alt="YouTube walkthrough studio asset preview"
-                    referrerPolicy="no-referrer"
-                    onError={() => setThumbError(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-xs">
-                    <span>YouTube Video Thumbnail Preview</span>
-                  </div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3.5">
-                  <p className="text-xs font-semibold text-slate-100">
-                    Automated Financial Workflows in 2026 | Full Walkthrough
-                  </p>
-                  <p className="text-[11px] text-slate-300 mt-0.5">
-                    YouTube Data API v3 · Unlisted Draft · 14 SEO tags attached
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-[#0B0F17] p-3.5 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-300">Playwright Easy Apply Session</span>
-                  <span className="font-mono text-[11px] text-amber-400">HITL Paused</span>
-                </div>
-                <p className="font-mono text-[11px] text-slate-400 leading-relaxed">
-                  [chromium] navigated to linkedin.com/jobs/search/?keywords=Remote+Senior+Accountant
-                  <br />
-                  [dom-parser] matched 2 high-fit roles (94%, 91%) · attached CV_Senior_Accountant_2026.pdf
-                  <br />
-                  [checkpoint] waiting for operator Approve/Reject signal
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
-              <span className="text-slate-400">
-                {pendingApprovals > 0
-                  ? `${pendingApprovals} action(s) ready for review`
-                  : 'All queued actions resolved'}
-              </span>
-              <button
-                type="button"
-                onClick={() => onNavigate('approvals')}
-                className="text-blue-400 hover:text-blue-300 font-medium whitespace-nowrap"
-              >
-                Open Approval Queue
-              </button>
-            </div>
-          </div>
-        </section>
       </div>
 
-      {/* 5 Platform Sub-Agent Connection Grid */}
+      {/* Your connected services */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-sm font-semibold text-slate-200">
-            Connected Sub-Agent Integrations
+            Your connected services
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('vault')}
             className="text-xs font-medium text-blue-400 hover:text-blue-300"
           >
-            Manage Credentials Vault
+            Manage connected apps
           </button>
         </div>
 
@@ -495,34 +424,34 @@ export function CommandCenterView({
           {PLATFORMS.map((pid) => {
             const fields = snapshot.vaultFields.filter((f) => f.platform === pid);
             const configuredCount = fields.filter((f) => f.configured).length;
-            const isLive = configuredCount === fields.length && fields.length > 0;
+            const allDetailsSaved = configuredCount === fields.length && fields.length > 0;
 
             return (
               <button
                 key={pid}
                 type="button"
-                onClick={() => onNavigate(isLive ? 'studio' : 'vault')}
+                onClick={() => onNavigate('vault')}
                 className="text-left bg-[#121823] border border-slate-800/80 hover:border-slate-700 rounded-xl p-4 transition-colors space-y-2.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">
                     <PlatformIcon platform={pid} className="w-4 h-4" />
                   </span>
-                  {isLive ? (
+                  {allDetailsSaved ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
                       <CheckCircle2 className="w-3 h-3" />
-                      Live API
+                      Details saved
                     </span>
                   ) : (
                     <span className="text-[11px] font-medium text-slate-400">
-                      Sandbox ({configuredCount}/{fields.length})
+                      {configuredCount === 0 ? 'Not set up' : `${configuredCount} of ${fields.length} saved`}
                     </span>
                   )}
                 </div>
                 <div>
                   <p className="text-sm font-medium text-slate-100">{PLATFORM_LABELS[pid]}</p>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {isLive ? 'Credentials verified' : 'Configure token in Vault'}
+                    {allDetailsSaved ? 'Details are saved. Connection not tested here.' : 'Add the missing details in Connected apps.'}
                   </p>
                 </div>
               </button>
