@@ -4,7 +4,11 @@ Mini Agent is a self-hosted AI workflow automation workspace with a visual canva
 
 ## Highlights
 
-- **Visual workflow studio:** connect trigger, AI, logic, and action nodes; inspect node input/output; run a complete workflow or a single step; import and export compatible n8n workflow JSON.
+- **Visual workflow studio:** searchable node library, command palette (Ctrl/Cmd+K), drag-and-wire canvas, auto-layout, AI workflow generation, node input/output inspection, preflight validation, and n8n JSON import/export.
+- **Workflow lifecycle:** structural version history (up to 50 checkpoints), revision comparison, safe restore, execution history, and failed-node debug replay with captured input plus cached successful upstream outputs.
+- **Node execution controls:** retry policy, bounded retry delays, stop/continue/error-output policies, always-output-data setting, node notes, and per-node AI model preference.
+- **Data shaping nodes:** Filter, Sort, Limit, Aggregate, and Split Out are implemented as actual workflow transformations.
+- **HTTP Request node:** configurable method, URL, headers, query parameters, JSON body, timeout, dry-run, bounded response capture, and response-status handling.
 - **Unified AI gateway:** connect one OpenRouter API key and choose a live list of 20 popular text models.
 - **Ordered model failover:** pass a primary model and backup model IDs in priority order. OpenRouter attempts the next model if a model cannot answer because of provider downtime, rate limits, or other eligible request failures.
 - **Workflow-specific model selection:** each AI Agent node can select its own preferred model; the saved global backup list is appended after it.
@@ -56,11 +60,12 @@ Run the same checks used by GitHub Actions:
 ~~~bash
 npm install
 npm run lint
+npm test
 npm run build
 npm start
 ~~~
 
-The CI workflow runs TypeScript validation and a Vite production build on pushes and pull requests to main.
+The CI workflow runs TypeScript validation, unit tests, and a Vite production build on pushes and pull requests to main.
 
 ## AI gateway API
 
@@ -93,7 +98,7 @@ Voice transcription uses the OpenRouter speech-to-text endpoint and tries Whispe
 
 ## Scope
 
-Mini Agent is an n8n-inspired workflow automation app with a supported node catalog and n8n JSON compatibility layer. It is not a drop-in n8n server and does not implement every n8n node, community package, credential type, or execution feature. Imported workflows are mapped to the node types supported by this application.
+Mini Agent is an n8n-inspired workflow automation app with a supported node catalog and n8n JSON compatibility layer. It is not a drop-in n8n server and does not implement every n8n node, community package, credential type, item/binary data semantic, queue mode, worker execution, or all deployment and collaboration features. Imported workflows are mapped to the node types supported by this application; unsupported node types cannot be assumed to execute equivalently.
 
 ## License
 
