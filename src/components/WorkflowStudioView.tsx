@@ -2175,6 +2175,39 @@ export function WorkflowStudioView({
                         <option value="gt">gt</option>
                         <option value="lt">lt</option>
                       </select>
+                    ) : key === 'direction' ? (
+                      <select
+                        id={`cfg-${key}`}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                      </select>
+                    ) : key === 'keep' ? (
+                      <select
+                        id={`cfg-${key}`}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="first">Keep first</option>
+                        <option value="last">Keep last</option>
+                      </select>
+                    ) : key === 'operation' ? (
+                      <select
+                        id={`cfg-${key}`}
+                        value={String(val)}
+                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
+                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="count">Count</option>
+                        <option value="sum">Sum</option>
+                        <option value="average">Average</option>
+                        <option value="min">Minimum</option>
+                        <option value="max">Maximum</option>
+                      </select>
                     ) : key === 'method' ? (
                       <select
                         id={`cfg-${key}`}
