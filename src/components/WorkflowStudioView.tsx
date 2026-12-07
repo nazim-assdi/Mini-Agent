@@ -2312,6 +2312,8 @@ export function WorkflowStudioView({
                   key === 'systemPrompt' ||
                   key === 'testPayloadJson' ||
                   key === 'bodyJson' ||
+                  key === 'headersJson' ||
+                  key === 'queryJson' ||
                   key === 'message' ||
                   key === 'categories' ||
                   key === 'fields';
