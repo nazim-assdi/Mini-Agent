@@ -231,7 +231,11 @@ export const WORKFLOW_NODE_CATALOG: NodeCatalogEntry[] = [
     defaultConfig: {
       method: 'POST',
       url: 'https://httpbin.org/post',
+      queryJson: '{}',
+      headersJson: '{"Content-Type":"application/json"}',
       bodyJson: '{"source":"mini-agent","summary":"{{ $json.intentSummary }}"}',
+      timeoutMs: 15000,
+      failOnStatus: true,
       executeLive: false,
     },
   },
