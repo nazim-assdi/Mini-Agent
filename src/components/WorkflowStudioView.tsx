@@ -205,6 +205,74 @@ function getCategoryLabel(category: WorkflowNodeData['category']): string {
   }
 }
 
+const CONFIG_LABELS: Record<string, string> = {
+  testPayloadJson: 'Example information',
+  systemPrompt: 'Instructions for the AI',
+  categories: 'Categories to recognize',
+  inputField: 'Text to analyze',
+  fields: 'Details to extract',
+  topK: 'Number of results',
+  fieldName: 'New field name',
+  fieldValue: 'New field value',
+  jsCode: 'JavaScript code',
+  maxDailySpendUsd: 'Maximum daily spend (USD)',
+  field: 'Field to check',
+  operator: 'Condition',
+  value: 'Value to compare',
+  routeField: 'Choose based on this field',
+  matchValue: 'Value for this path',
+  delayMs: 'Wait time (milliseconds)',
+  channel: 'Where to ask for approval',
+  timeoutHours: 'Approval time limit (hours)',
+  visibility: 'Who can see the video',
+  campaignName: 'Campaign name',
+  objective: 'Campaign goal',
+  dailyBudgetUsd: 'Daily budget (USD)',
+  targetAudience: 'Who should see this ad',
+  jobQuery: 'Job title or keywords',
+  count: 'Number of jobs',
+  resumeVersion: 'Resume to use',
+  method: 'Request method',
+  url: 'Website or API URL',
+  queryJson: 'URL parameters',
+  headersJson: 'Request headers',
+  bodyJson: 'Request body',
+  timeoutMs: 'Request time limit (milliseconds)',
+  failOnStatus: 'Stop if the service returns an error',
+  executeLive: 'Send this request when the workflow runs',
+  direction: 'Sort order',
+  keep: 'Which items to keep',
+  operation: 'Summary calculation',
+  maxItems: 'Maximum number of items',
+  fieldToSplitOut: 'List field to split',
+  includeOtherFields: 'Keep the other information',
+  originalN8nType: 'Original imported node type',
+  originalTypeVersion: 'Original node version',
+  originalParametersJson: 'Original settings',
+};
+
+const CONFIG_HELP: Record<string, string> = {
+  systemPrompt: 'Tell the AI what result you need. You can write this in everyday language.',
+  categories: 'Separate each category with a comma, for example: Sales, Support, Spam.',
+  inputField: 'The name of the field that contains the text you want to analyze.',
+  fields: 'List the details you want to find, separated by commas.',
+  cronExpr: 'Choose when this should run. Schedule times use UTC.',
+  maxDailySpendUsd: 'Set a maximum so a campaign cannot exceed your planned budget.',
+  delayMs: '1000 milliseconds equals 1 second.',
+  timeoutHours: 'The workflow waits this long for your approval.',
+  dailyBudgetUsd: 'Review this budget carefully before approving the campaign.',
+  jobQuery: 'Use a job title, skill, or keyword, such as Remote Accountant.',
+  url: 'Enter the full web address, starting with https://.',
+  bodyJson: 'Optional information to send to the service. It must be valid JSON.',
+  headersJson: 'Only change this when the service requires extra request headers.',
+  queryJson: 'Optional values added to the web address. It must be valid JSON.',
+  jsCode: 'This is custom JavaScript. Only edit it if you are comfortable with code.',
+};
+
+function getConfigLabel(key: string): string {
+  return CONFIG_LABELS[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase());
+}
+
 export function WorkflowStudioView({
   snapshot,
   onRefreshSnapshot,
@@ -2190,120 +2258,59 @@ export function WorkflowStudioView({
 
               {Object.entries(selectedNode.config).filter(([key]) => key !== 'model').map(([key, val]) => {
                 const isCode = key === 'jsCode';
-                const isMultiline =
-                  isCode ||
-                  key === 'systemPrompt' ||
-                  key === 'testPayloadJson' ||
-                  key === 'bodyJson' ||
-                  key === 'headersJson' ||
-                  key === 'queryJson' ||
-                  key === 'message' ||
-                  key === 'categories' ||
-                  key === 'fields';
-
-                return (
-                  <div key={key}>
-                    <label htmlFor={`cfg-${key}`} className="block text-xs text-slate-400 mb-1">
-                      {key}
-                    </label>
+                const label = getConfigLabel(key);
+                const isMultiline = isCode || key === 'systemPrompt' || key === 'testPayloadJson' ||
+                  key === 'bodyJson' || key === 'headersJson' || key === 'queryJson' ||
+                  key === 'message' || key === 'categories' || key === 'fields';
+                const isAdvancedField = isCode || key === 'testPayloadJson' ||
+                  (selectedNode.kind === 'http_request' && ['queryJson', 'headersJson', 'bodyJson', 'timeoutMs', 'failOnStatus', 'executeLive'].includes(key)) ||
+                  key.startsWith('original');
+                const fieldContents = (
+                  <div className="space-y-1.5">
+                    <label htmlFor={`cfg-${key}`} className="block text-xs text-slate-300">{label}</label>
                     {typeof val === 'boolean' ? (
                       <button
                         id={`cfg-${key}`}
                         type="button"
                         onClick={() => updateSelectedNodeConfig(key, !val)}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors ${
-                          val
-                            ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
-                            : 'bg-[#0B0F17] border-slate-800 text-slate-400'
-                        }`}
-                      >
-                        {val ? 'true (Enabled)' : 'false (Disabled)'}
-                      </button>
+                        className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition-colors ${val ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-slate-800 bg-[#0B0F17] text-slate-400'}`}
+                      >{val ? 'On' : 'Off'}</button>
                     ) : key === 'operator' ? (
-                      <select
-                        id={`cfg-${key}`}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="exists">exists</option>
-                        <option value="equals">equals</option>
-                        <option value="notEquals">notEquals</option>
-                        <option value="contains">contains</option>
-                        <option value="gt">gt</option>
-                        <option value="lt">lt</option>
+                      <select id={`cfg-${key}`} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500">
+                        <option value="exists">Is set</option><option value="equals">Is equal to</option><option value="notEquals">Is not equal to</option><option value="contains">Contains</option><option value="gt">Is greater than</option><option value="lt">Is less than</option>
                       </select>
                     ) : key === 'direction' ? (
-                      <select
-                        id={`cfg-${key}`}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="asc">Ascending</option>
-                        <option value="desc">Descending</option>
+                      <select id={`cfg-${key}`} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500">
+                        <option value="asc">Oldest / A to Z first</option><option value="desc">Newest / Z to A first</option>
                       </select>
                     ) : key === 'keep' ? (
-                      <select
-                        id={`cfg-${key}`}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="first">Keep first</option>
-                        <option value="last">Keep last</option>
+                      <select id={`cfg-${key}`} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500">
+                        <option value="first">Keep the first items</option><option value="last">Keep the last items</option>
                       </select>
                     ) : key === 'operation' ? (
-                      <select
-                        id={`cfg-${key}`}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="count">Count</option>
-                        <option value="sum">Sum</option>
-                        <option value="average">Average</option>
-                        <option value="min">Minimum</option>
-                        <option value="max">Maximum</option>
+                      <select id={`cfg-${key}`} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500">
+                        <option value="count">Count items</option><option value="sum">Add values</option><option value="average">Calculate average</option><option value="min">Find smallest value</option><option value="max">Find largest value</option>
                       </select>
                     ) : key === 'method' ? (
-                      <select
-                        id={`cfg-${key}`}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="POST">POST</option>
-                        <option value="GET">GET</option>
-                        <option value="PUT">PUT</option>
-                        <option value="PATCH">PATCH</option>
-                        <option value="DELETE">DELETE</option>
+                      <select id={`cfg-${key}`} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500">
+                        <option value="GET">GET — read information</option><option value="POST">POST — send information</option><option value="PUT">PUT — replace information</option><option value="PATCH">PATCH — update information</option><option value="DELETE">DELETE — remove information</option>
                       </select>
                     ) : isMultiline ? (
-                      <>
-                        <textarea
-                          id={`cfg-${key}`}
-                          rows={isCode ? 6 : 3}
-                          value={String(val)}
-                          onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                          className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none resize-y"
-                        />
-                        {isCode && (
-                          <p className="text-[10px] font-mono text-slate-500 mt-1">
-                            Available: $json, $input.item.json, $node[&quot;Name&quot;].json
-                          </p>
-                        )}
-                      </>
+                      <textarea id={`cfg-${key}`} rows={isCode ? 6 : 3} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full resize-y rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-blue-500" />
                     ) : (
-                      <input
-                        id={`cfg-${key}`}
-                        type={typeof val === 'number' ? 'number' : 'text'}
-                        value={String(val)}
-                        onChange={(e) => updateSelectedNodeConfig(key, e.target.value)}
-                        className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
-                      />
+                      <input id={`cfg-${key}`} type={typeof val === 'number' ? 'number' : 'text'} value={String(val)} onChange={(event) => updateSelectedNodeConfig(key, event.target.value)} className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500" />
                     )}
+                    {CONFIG_HELP[key] && <p className="text-[10px] leading-4 text-slate-500">{CONFIG_HELP[key]}</p>}
+                    {isCode && <p className="text-[10px] font-mono text-slate-500">Available: $json, $input.item.json, $node[&quot;Name&quot;].json</p>}
                   </div>
+                );
+                return isAdvancedField ? (
+                  <details key={key} className="rounded-lg border border-slate-800 bg-[#0B0F17]/50 px-3 py-2">
+                    <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-300">{label} <span className="ml-1 text-[10px] font-normal text-slate-500">Advanced</span></summary>
+                    <div className="pt-3">{fieldContents}</div>
+                  </details>
+                ) : (
+                  <div key={key}>{fieldContents}</div>
                 );
               })}
             </div>
