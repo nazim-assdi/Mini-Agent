@@ -23,6 +23,7 @@ const TAB_TITLES: Record<NavTab, string> = {
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('studio');
   const [requestedWorkflowId, setRequestedWorkflowId] = useState<string | null>(null);
+  const [requestedNodeId, setRequestedNodeId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,6 +88,21 @@ export default function App() {
 
   function handleOpenWorkflowFromExecutions(workflowId: string) {
     setRequestedWorkflowId(workflowId);
+    setRequestedNodeId(null);
+    setActiveTab('studio');
+  }
+
+  async function handleDebugExecution(runId: string, nodeId: string) {
+    const response = await fetch(`/api/workflow-executions/${runId}/debug-replay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodeId }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Debug replay failed.');
+    if (data.snapshot) setSnapshot(data.snapshot as DashboardSnapshot);
+    setRequestedWorkflowId(data.workflowGraph.id);
+    setRequestedNodeId(nodeId);
     setActiveTab('studio');
   }
 
@@ -186,13 +202,15 @@ export default function App() {
                   onNavigate={setActiveTab}
                   onOpenMobileMenu={() => setMobileMenuOpen(true)}
                   requestedWorkflowId={requestedWorkflowId}
-                  onClearRequestedWorkflow={() => setRequestedWorkflowId(null)}
+                  requestedNodeId={requestedNodeId}
+                  onClearRequestedWorkflow={() => { setRequestedWorkflowId(null); setRequestedNodeId(null); }}
                 />
               )}
               {activeTab === 'executions' && (
                 <ExecutionsView
                   snapshot={snapshot}
                   onOpenWorkflow={handleOpenWorkflowFromExecutions}
+                  onDebugExecution={handleDebugExecution}
                 />
               )}
               {activeTab === 'command' && (
