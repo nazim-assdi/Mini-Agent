@@ -202,6 +202,11 @@ export function WorkflowStudioView({
   const [importing, setImporting] = useState(false);
   const [validationModalOpen, setValidationModalOpen] = useState(false);
   const [validationIssues, setValidationIssues] = useState<ReturnType<typeof validateWorkflowGraph>>([]);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [workflowVersions, setWorkflowVersions] = useState<Array<{ version: number; createdAt: string; name: string; description: string; active: boolean; nodeCount: number; edgeCount: number; graph: Pick<WorkflowGraph, 'name' | 'description' | 'active' | 'nodes' | 'edges'> }>>([]);
+  const [selectedVersionNumber, setSelectedVersionNumber] = useState<number | null>(null);
+  const [loadingVersions, setLoadingVersions] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [copiedJson, setCopiedJson] = useState(false);
@@ -915,6 +920,48 @@ export function WorkflowStudioView({
     }
   }
 
+  async function handleOpenVersionHistory() {
+    if (!draftGraph) return;
+    setVersionModalOpen(true);
+    setLoadingVersions(true);
+    try {
+      const response = await fetch(`/api/workflow-graphs/${draftGraph.id}/versions`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load version history.');
+      const versions = Array.isArray(data.versions) ? data.versions : [];
+      setWorkflowVersions(versions);
+      setSelectedVersionNumber(versions[0]?.version ?? null);
+    } catch (err) {
+      setStatusNotice({ type: 'err', text: err instanceof Error ? err.message : 'Version history could not be loaded.' });
+      setVersionModalOpen(false);
+    } finally {
+      setLoadingVersions(false);
+    }
+  }
+
+  async function handleRestoreWorkflowVersion(version: number) {
+    if (!draftGraph) return;
+    setRestoringVersion(version);
+    setStatusNotice(null);
+    try {
+      const response = await fetch(`/api/workflow-graphs/${draftGraph.id}/versions/${version}/restore`, {
+        method: 'POST',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not restore workflow version.');
+      if (data.snapshot) onRefreshSnapshot(data.snapshot);
+      setDraftGraph(data.workflowGraph as WorkflowGraph);
+      setSelectedNodeId(null);
+      setSelectedEdgeId(null);
+      setVersionModalOpen(false);
+      setStatusNotice({ type: 'ok', text: `Restored version V${version}. A new version checkpoint was created.` });
+    } catch (err) {
+      setStatusNotice({ type: 'err', text: err instanceof Error ? err.message : 'Workflow restore failed.' });
+    } finally {
+      setRestoringVersion(null);
+    }
+  }
+
   async function handleExecuteWorkflow(triggerSource: 'manual' | 'schedule' = 'manual') {
     if (!draftGraph || executing) return;
     setExecuting(true);
@@ -1371,6 +1418,121 @@ export function WorkflowStudioView({
         </div>
       </header>
 
+        {versionModalOpen && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px]"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setVersionModalOpen(false); }}
+          >
+            <div role="dialog" aria-modal="true" aria-label="Workflow version history" className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-700 bg-[#101722] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-100">Version history</h3>
+                  <p className="mt-1 text-[11px] text-slate-500">Up to 50 saved workflow revisions · execution-only updates do not create versions</p>
+                </div>
+                <button type="button" onClick={() => setVersionModalOpen(false)} aria-label="Close version history" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"><X className="h-4 w-4"/></button>
+              </div>
+              {loadingVersions ? (
+                <div className="flex items-center justify-center gap-2 py-14 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin"/> Loading saved revisions…</div>
+              ) : workflowVersions.length === 0 ? (
+                <div className="p-10 text-center">
+                  <Clock className="mx-auto h-7 w-7 text-slate-500"/>
+                  <p className="mt-2 text-sm font-medium text-slate-200">No saved versions yet</p>
+                  <p className="mt-1 text-xs text-slate-500">Save a workflow structure change to create the first checkpoint.</p>
+                </div>
+              ) : (
+                <div className="grid max-h-[65vh] grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                  <div className="space-y-1 border-b border-slate-800 p-3 md:border-b-0 md:border-r">
+                    {workflowVersions.map((version) => {
+                      const currentGraph = draftGraph ? {
+                        name: draftGraph.name,
+                        description: draftGraph.description,
+                        active: draftGraph.active,
+                        nodes: draftGraph.nodes,
+                        edges: draftGraph.edges,
+                      } : null;
+                      const isCurrent = Boolean(currentGraph && JSON.stringify(version.graph) === JSON.stringify(currentGraph));
+                      return (
+                        <button
+                          key={version.version}
+                          type="button"
+                          onClick={() => setSelectedVersionNumber(version.version)}
+                          className={`w-full rounded-xl border px-3 py-3 text-left transition ${selectedVersionNumber === version.version ? 'border-blue-500/50 bg-blue-500/[0.08]' : 'border-transparent hover:bg-slate-800/60'}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-100">Version {version.version}</span>
+                            {isCurrent && <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-300">Current</span>}
+                          </div>
+                          <p className="mt-1 text-[10px] text-slate-500">{new Date(version.createdAt).toLocaleString()}</p>
+                          <p className="mt-1.5 text-[10px] text-slate-400">{version.nodeCount} nodes · {version.edgeCount} connections · {version.active ? 'Published' : 'Inactive'}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="p-4">
+                    {(() => {
+                      const selected = workflowVersions.find((version) => version.version === selectedVersionNumber);
+                      if (!selected || !draftGraph) return <p className="py-8 text-center text-xs text-slate-500">Select a revision to inspect it.</p>;
+                      const currentIds = new Map(draftGraph.nodes.map((node) => [node.id, node]));
+                      const priorIds = new Map(selected.graph.nodes.map((node) => [node.id, node]));
+                      const added = selected.graph.nodes.filter((node) => !currentIds.has(node.id));
+                      const removed = draftGraph.nodes.filter((node) => !priorIds.has(node.id));
+                      const changed = selected.graph.nodes.filter((node) => {
+                        const current = currentIds.get(node.id);
+                        return current && JSON.stringify(current) !== JSON.stringify(node);
+                      });
+                      const selectedIsCurrent = JSON.stringify(selected.graph) === JSON.stringify({
+                        name: draftGraph.name,
+                        description: draftGraph.description,
+                        active: draftGraph.active,
+                        nodes: draftGraph.nodes,
+                        edges: draftGraph.edges,
+                      });
+                      return (
+                        <div className="space-y-4">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-100">V{selected.version} · {selected.name}</p>
+                            <p className="mt-1 text-[11px] leading-5 text-slate-400">{selected.description}</p>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2.5"><p className="text-[9px] uppercase text-slate-500">Added</p><p className="mt-1 text-lg font-semibold text-emerald-300">{added.length}</p></div>
+                            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2.5"><p className="text-[9px] uppercase text-slate-500">Removed</p><p className="mt-1 text-lg font-semibold text-rose-300">{removed.length}</p></div>
+                            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2.5"><p className="text-[9px] uppercase text-slate-500">Changed</p><p className="mt-1 text-lg font-semibold text-amber-300">{changed.length}</p></div>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Revision nodes</p>
+                            <div className="max-h-40 space-y-1 overflow-y-auto">
+                              {selected.graph.nodes.map((node) => (
+                                <div key={node.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#0B0F17] px-2.5 py-2 text-[11px]">
+                                  <span className="truncate text-slate-300">{node.label}</span>
+                                  <span className="shrink-0 text-slate-600">{node.category}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={selectedIsCurrent || restoringVersion === selected.version}
+                            onClick={() => void handleRestoreWorkflowVersion(selected.version)}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {restoringVersion === selected.version ? <Loader2 className="h-3.5 w-3.5 animate-spin"/> : <Clock className="h-3.5 w-3.5"/>}
+                            {selectedIsCurrent ? 'This is the current version' : 'Restore this version'}
+                          </button>
+                          <p className="text-[10px] leading-4 text-slate-500">Restoring creates a new checkpoint. It does not erase newer versions or execution history.</p>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3 text-[10px] text-slate-500">
+                <span>Version snapshots are stored locally in the workspace database.</span>
+                <span>{workflowVersions.length} / 50 retained</span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {validationModalOpen && (
           <div
             className="absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px]"
@@ -1498,6 +1660,17 @@ export function WorkflowStudioView({
             >
               <Copy className="w-3.5 h-3.5 text-slate-400" />
               <span>Duplicate Flow</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFlowMenuOpen(false);
+                void handleOpenVersionHistory();
+              }}
+              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
+            >
+              <Clock className="w-3.5 h-3.5 text-blue-400" />
+              <span>Version History</span>
             </button>
             <button
               type="button"
