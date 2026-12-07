@@ -150,16 +150,58 @@ function getNodeIcon(kind: WorkflowNodeKind) {
   }
 }
 
+const BEGINNER_PROMPTS = [
+  { label: 'Reply to a new message', prompt: 'When a new customer message arrives, draft a helpful reply and ask me before sending it.' },
+  { label: 'Send a daily summary', prompt: 'Every weekday morning, prepare a short summary of new tasks and send it to my Telegram.' },
+  { label: 'Organize new leads', prompt: 'When a new lead arrives, sort it by priority and notify me about important leads.' },
+];
+
+const NODE_UI: Partial<Record<WorkflowNodeKind, { label: string; help: string }>> = {
+  manual_trigger: { label: 'Start manually', help: 'Start this workflow whenever you click Run.' },
+  webhook_trigger: { label: 'When another app sends data', help: 'Start when a website or another app sends information.' },
+  telegram_trigger: { label: 'When a Telegram message arrives', help: 'Start when your Telegram bot receives a message.' },
+  cron_trigger: { label: 'Run on a schedule', help: 'Run automatically at a time you choose.' },
+  whatsapp_trigger: { label: 'When a WhatsApp message arrives', help: 'Start when someone messages your WhatsApp account.' },
+  gemini_ai_agent: { label: 'AI assistant', help: 'Let AI understand information and prepare a useful result.' },
+  ai_classifier: { label: 'Sort text into categories', help: 'Label incoming text, such as Support, Sales, or Spam.' },
+  ai_extractor: { label: 'Extract details from text', help: 'Find names, dates, amounts, and other details in text.' },
+  rag_lookup: { label: 'Search saved information', help: 'Look up answers in information you have saved.' },
+  set_fields: { label: 'Set or change information', help: 'Create or update values for the next step.' },
+  code_js: { label: 'Run custom code', help: 'Use JavaScript for a custom task. Best for advanced users.' },
+  merge_items: { label: 'Combine results', help: 'Bring results from different steps together.' },
+  guardrail_if: { label: 'Make a yes / no decision', help: 'Continue down a Yes or No path based on a condition.' },
+  switch_router: { label: 'Choose a path', help: 'Send information down a path based on its value.' },
+  wait_delay: { label: 'Wait before continuing', help: 'Pause for a short time before the next step.' },
+  hitl_approval: { label: 'Ask me before continuing', help: 'Pause so you can review and approve an action.' },
+  youtube_upload: { label: 'Upload a YouTube video', help: 'Upload a video using your connected YouTube account.' },
+  facebook_post: { label: 'Publish a Facebook post', help: 'Publish content to your connected Facebook Page.' },
+  meta_ad_campaign: { label: 'Create an ad campaign', help: 'Create a campaign. Review the budget before running it.' },
+  linkedin_post: { label: 'Publish a LinkedIn post', help: 'Share an update on your LinkedIn account.' },
+  linkedin_easy_apply: { label: 'Find and apply to jobs', help: 'Search for jobs and prepare applications for review.' },
+  whatsapp_reply: { label: 'Send a WhatsApp reply', help: 'Send a reply using your connected WhatsApp account.' },
+  telegram_notify: { label: 'Send a Telegram message', help: 'Send a message to your Telegram chat.' },
+  http_request: { label: 'Connect to another service', help: 'Send information to a website or API. Best for advanced users.' },
+  filter_items: { label: 'Keep matching information', help: 'Keep only information that matches a condition.' },
+  sort_items: { label: 'Put information in order', help: 'Sort a list by a field, such as date or name.' },
+  limit_items: { label: 'Keep a selected number', help: 'Choose how many items continue to the next step.' },
+  aggregate_items: { label: 'Summarize information', help: 'Count or calculate values across a list.' },
+  split_out: { label: 'Split a list into separate items', help: 'Turn a list inside your data into separate items.' },
+};
+
+function getFriendlyNodeLabel(kind: WorkflowNodeKind, fallback: string): string {
+  return NODE_UI[kind]?.label || fallback;
+}
+
+function getFriendlyNodeHelp(kind: WorkflowNodeKind, fallback: string): string {
+  return NODE_UI[kind]?.help || fallback;
+}
+
 function getCategoryLabel(category: WorkflowNodeData['category']): string {
   switch (category) {
-    case 'trigger':
-      return 'Trigger';
-    case 'ai':
-      return 'AI Node';
-    case 'logic':
-      return 'Flow & Logic';
-    case 'action':
-      return 'Action';
+    case 'trigger': return 'When it starts';
+    case 'ai': return 'AI helpers';
+    case 'logic': return 'Organize information';
+    case 'action': return 'Do something';
   }
 }
 
@@ -183,6 +225,9 @@ export function WorkflowStudioView({
   } | null>(null);
   const [cursorWorldPos, setCursorWorldPos] = useState<{ x: number; y: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [showBeginnerGuide, setShowBeginnerGuide] = useState(() => {
+    try { return window.localStorage.getItem('mini-agent.hide-studio-guide') !== '1'; } catch { return true; }
+  });
   const [nodeSearchQuery, setNodeSearchQuery] = useState('');
   const [inspectorTab, setInspectorTab] = useState<'parameters' | 'settings'>('parameters');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -450,8 +495,8 @@ export function WorkflowStudioView({
       id: `n_${Date.now().toString(36)}_${idx}`,
       kind: entry.kind,
       category: entry.category,
-      label: entry.label,
-      subtitle: entry.defaultSubtitle,
+      label: getFriendlyNodeLabel(entry.kind, entry.label),
+      subtitle: getFriendlyNodeHelp(entry.kind, entry.defaultSubtitle),
       position: { x: nextX, y: nextY },
       config: { ...entry.defaultConfig },
     };
@@ -657,8 +702,8 @@ export function WorkflowStudioView({
           id: 'n_start',
           kind: 'webhook_trigger',
           category: 'trigger',
-          label: 'Webhook Trigger',
-          subtitle: 'POST /api/hooks/custom-hook',
+          label: 'When another app sends data',
+          subtitle: 'Starts when a connected app sends information',
           position: { x: 80, y: 180 },
           config: { method: 'POST', path: 'custom-hook' },
         },
@@ -666,10 +711,10 @@ export function WorkflowStudioView({
           id: 'n_agent',
           kind: 'gemini_ai_agent',
           category: 'ai',
-          label: 'AI Agent (Gemini 4)',
-          subtitle: 'Model: gemini-4-hydrogen',
+          label: 'AI assistant',
+          subtitle: 'Understands the information and prepares a result',
           position: { x: 370, y: 180 },
-          config: { model: 'gemini-4-hydrogen', systemPrompt: 'Process {{ $json.query }} cleanly.' },
+          config: { systemPrompt: 'Process {{ $json.query }} cleanly.' },
         },
       ],
       edges: [{ id: 'e_init', source: 'n_start', target: 'n_agent' }],
@@ -1140,8 +1185,8 @@ export function WorkflowStudioView({
                 setAiPanelOpen(false);
                 setFlowMenuOpen(false);
               }}
-              aria-label="Add node"
-              title="Add a node"
+              aria-label="Add a step"
+              title="Add a step"
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition sm:px-3 ${paletteOpen
                 ? 'border-blue-500/40 bg-blue-500/15 text-blue-200'
                 : 'border-slate-700/80 bg-slate-800/60 text-slate-200 hover:bg-slate-800'}`}
@@ -1163,7 +1208,7 @@ export function WorkflowStudioView({
                 : 'border-slate-700/80 bg-slate-800/60 text-slate-200 hover:bg-slate-800'}`}
             >
               <Sparkles className="h-3.5 w-3.5 text-blue-400" />
-              <span className="hidden sm:inline">AI build</span>
+              <span className="hidden sm:inline">Create with AI</span>
             </button>
             <button
               type="button"
@@ -1201,7 +1246,7 @@ export function WorkflowStudioView({
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
             >
               {executing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-              <span>Run</span>
+              <span>Run workflow</span>
             </button>
           </div>
         </div>
@@ -1415,6 +1460,34 @@ export function WorkflowStudioView({
           </div>
         )}
 
+        {showBeginnerGuide && !selectedNode && !paletteOpen && !aiPanelOpen && !flowMenuOpen && (
+          <section className="absolute left-3 top-[68px] z-20 w-[min(390px,calc(100%-24px))] space-y-3 rounded-2xl border border-slate-700/90 bg-[#101722]/96 p-4 shadow-2xl shadow-black/30 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-blue-300">Quick start</p>
+                <h3 className="mt-1 text-sm font-semibold text-slate-100">Create your first automation</h3>
+                <p className="mt-1 text-[11px] leading-5 text-slate-400">You do not need to know how workflows work. Just describe the task and Mini Agent will build the steps for you.</p>
+              </div>
+              <button type="button" onClick={() => { setShowBeginnerGuide(false); try { window.localStorage.setItem('mini-agent.hide-studio-guide', '1'); } catch { /* Keep the guide hidden for this visit. */ } }} aria-label="Hide quick start guide" title="Hide guide" className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-start gap-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[10px] font-semibold text-blue-300">1</span><p className="text-[11px] leading-5 text-slate-300">Describe what should happen in <span className="font-semibold text-slate-100">Create with AI</span>.</p></div>
+              <div className="flex items-start gap-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[10px] font-semibold text-blue-300">2</span><p className="text-[11px] leading-5 text-slate-300">Review the suggested steps and connect any services you need.</p></div>
+              <div className="flex items-start gap-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-[10px] font-semibold text-blue-300">3</span><p className="text-[11px] leading-5 text-slate-300">Check the workflow, then press <span className="font-semibold text-slate-100">Run workflow</span> when you are ready.</p></div>
+            </div>
+            <div className="border-t border-slate-800 pt-3">
+              <p className="mb-2 text-[10px] font-medium text-slate-500">Try an example</p>
+              <div className="flex flex-wrap gap-1.5">
+                {BEGINNER_PROMPTS.map((item) => (
+                  <button key={item.label} type="button" onClick={() => { setAiPrompt(item.prompt); setAiPanelOpen(true); setPaletteOpen(false); setFlowMenuOpen(false); }} className="rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 text-[10px] text-slate-300 transition hover:border-blue-500/40 hover:bg-blue-500/10 hover:text-blue-200">{item.label}</button>
+                ))}
+              </div>
+            </div>
+            <button type="button" onClick={() => { setAiPanelOpen(true); setAiPrompt(''); }} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500"><Sparkles className="h-3.5 w-3.5" /> Describe my automation</button>
+            <p className="text-center text-[10px] text-slate-600">Nothing runs until you choose Run workflow.</p>
+          </section>
+        )}
+
         {/* Secondary actions stay out of the primary toolbar */}
         {flowMenuOpen && draftGraph && (
           <div
@@ -1423,6 +1496,9 @@ export function WorkflowStudioView({
             className="absolute right-3 top-[62px] z-30 max-h-[min(75vh,620px)] w-64 overflow-y-auto rounded-xl border border-slate-700/90 bg-[#121823]/98 p-2 text-xs shadow-2xl shadow-black/40 backdrop-blur-xl"
           >
             <p className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Canvas</p>
+            <button type="button" onClick={() => { setShowBeginnerGuide(true); setFlowMenuOpen(false); try { window.localStorage.removeItem('mini-agent.hide-studio-guide'); } catch { /* Guide is visible for this visit. */ } }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Sparkles className="h-3.5 w-3.5 text-blue-400" /> Show quick start guide
+            </button>
             <button type="button" onClick={() => { setValidationIssues(validateWorkflowGraph(draftGraph)); setValidationModalOpen(true); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Validate workflow
             </button>
@@ -1477,7 +1553,7 @@ export function WorkflowStudioView({
                 autoFocus
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Describe an n8n AI workflow (e.g. Webhook -> Text Classifier -> Switch -> HTTP Request)..."
+                placeholder="Example: When a customer messages me, draft a reply and ask me before sending."
                 className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none py-1.5"
               />
             </div>
@@ -1488,7 +1564,7 @@ export function WorkflowStudioView({
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
-                <span>Generate Flow</span>
+                <span>Create workflow</span>
               </button>
               <button
                 type="button"
@@ -1509,7 +1585,7 @@ export function WorkflowStudioView({
             className="absolute top-[70px] left-3 bottom-16 z-20 w-[236px] bg-[#121823]/95 backdrop-blur border border-slate-800 rounded-xl shadow-2xl p-3 space-y-3 overflow-y-auto"
           >
             <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-semibold text-slate-200">Node Library</p>
+              <div><p className="text-xs font-semibold text-slate-100">Add a step</p><p className="mt-0.5 text-[10px] text-slate-500">Choose what should happen next.</p></div>
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
@@ -1524,14 +1600,14 @@ export function WorkflowStudioView({
                 type="search"
                 value={nodeSearchQuery}
                 onChange={(event) => setNodeSearchQuery(event.target.value)}
-                placeholder="Search nodes…"
+                placeholder="Search steps, e.g. message or schedule…"
                 aria-label="Search workflow nodes"
                 className="w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-blue-500"
               />
             </div>
             {(['trigger', 'ai', 'logic', 'action'] as const).map((cat) => {
               const filtered = WORKFLOW_NODE_CATALOG.filter((node) =>
-                node.kind !== 'unsupported_node' && node.category === cat && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+                node.kind !== 'unsupported_node' && node.category === cat && `${getFriendlyNodeLabel(node.kind, node.label)} ${getFriendlyNodeHelp(node.kind, node.defaultSubtitle)} ${node.label} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
               );
               if (filtered.length === 0) return null;
               return (
@@ -1546,17 +1622,20 @@ export function WorkflowStudioView({
                     onClick={() => addNodeToCanvas(entry.kind)}
                     className="w-full text-left flex items-center gap-2 px-2 py-2 rounded-lg text-xs text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
                   >
-                    <span className="shrink-0">{getNodeIcon(entry.kind)}</span>
-                    <span className="truncate">{entry.label}</span>
+                    <span className="mt-0.5 shrink-0">{getNodeIcon(entry.kind)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[11px] font-medium text-slate-200">{getFriendlyNodeLabel(entry.kind, entry.label)}</span>
+                      <span className="mt-0.5 block text-[10px] leading-4 text-slate-500">{getFriendlyNodeHelp(entry.kind, entry.defaultSubtitle)}</span>
+                    </span>
                   </button>
                 ))}
               </div>
               );
             })}
             {WORKFLOW_NODE_CATALOG.filter((node) =>
-              node.kind !== 'unsupported_node' && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+              node.kind !== 'unsupported_node' && `${getFriendlyNodeLabel(node.kind, node.label)} ${getFriendlyNodeHelp(node.kind, node.defaultSubtitle)} ${node.label} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
             ).length === 0 && (
-              <p className="rounded-lg border border-dashed border-slate-700 px-3 py-5 text-center text-[11px] text-slate-500">No matching nodes. Try another search.</p>
+              <p className="rounded-lg border border-dashed border-slate-700 px-3 py-5 text-center text-[11px] text-slate-500">No matching steps. Try another word.</p>
             )}
           </aside>
         )}
@@ -1890,7 +1969,7 @@ export function WorkflowStudioView({
         {/* Floating Right Node Inspector Drawer */}
         {selectedNode && (
           <aside
-            aria-label="Node Inspector"
+            aria-label="Step settings"
             className="absolute top-[70px] right-3 bottom-16 z-20 w-[calc(100%-24px)] sm:w-[320px] bg-[#121823]/95 backdrop-blur border border-slate-800 rounded-xl shadow-2xl p-4 space-y-4 overflow-y-auto"
           >
             <div className="space-y-3 pb-3 border-b border-slate-800/80">
@@ -1933,7 +2012,7 @@ export function WorkflowStudioView({
                   ) : (
                     <Play className="w-3 h-3" />
                   )}
-                  <span>Run Step</span>
+                  <span>Test step</span>
                 </button>
                 <button
                   type="button"
@@ -2047,18 +2126,18 @@ export function WorkflowStudioView({
                 type="button"
                 onClick={() => setInspectorTab('parameters')}
                 className={`rounded-md px-3 py-2 text-xs font-semibold transition ${inspectorTab === 'parameters' ? 'bg-blue-600/20 text-blue-200' : 'text-slate-500 hover:text-slate-200'}`}
-              >Parameters</button>
+              >Setup</button>
               <button
                 type="button"
                 onClick={() => setInspectorTab('settings')}
                 className={`rounded-md px-3 py-2 text-xs font-semibold transition ${inspectorTab === 'settings' ? 'bg-blue-600/20 text-blue-200' : 'text-slate-500 hover:text-slate-200'}`}
-              >Settings</button>
+              >Advanced options</button>
             </div>
             {inspectorTab === 'parameters' ? (
             <div className="space-y-3">
               <div>
                 <label htmlFor="node-label-input" className="block text-xs text-slate-400 mb-1">
-                  Node Name
+                  Step name
                 </label>
                 <input
                   id="node-label-input"
@@ -2306,7 +2385,7 @@ export function WorkflowStudioView({
             )}
 
             <details className="border-t border-slate-800/80 pt-3">
-              <summary className="cursor-pointer list-none text-xs font-semibold text-slate-300">Connections <span className="ml-1 text-[10px] font-normal text-slate-500">({(draftGraph?.edges ?? []).filter((edge) => edge.source === selectedNode.id || edge.target === selectedNode.id).length})</span></summary>
+              <summary className="cursor-pointer list-none text-xs font-semibold text-slate-300">Connected steps <span className="ml-1 text-[10px] font-normal text-slate-500">({(draftGraph?.edges ?? []).filter((edge) => edge.source === selectedNode.id || edge.target === selectedNode.id).length})</span></summary>
               <div className="pt-2 space-y-2">
               {(draftGraph?.edges ?? []).filter(
                 (e) => e.source === selectedNode.id || e.target === selectedNode.id
@@ -2357,7 +2436,7 @@ export function WorkflowStudioView({
                 <summary className="cursor-pointer list-none text-xs font-semibold text-slate-300">Execution data <span className="ml-1 text-[10px] font-normal text-slate-500">({selectedNodeResult.status})</span></summary>
                 <div className="pt-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-slate-300">Last Node Data</p>
+                  <p className="text-xs font-medium text-slate-300">Latest result</p>
                   <div className="inline-flex rounded bg-[#0B0F17] border border-slate-800 p-0.5 text-[11px]">
                     <button
                       type="button"
@@ -2441,7 +2520,7 @@ export function WorkflowStudioView({
             </button>
           </div>
           <span className="text-[11px] font-mono tabular-nums text-slate-400 hidden sm:inline">
-            {draftGraph?.nodes.length ?? 0} nodes · {draftGraph?.edges.length ?? 0} wires
+            {draftGraph?.nodes.length ?? 0} steps · {draftGraph?.edges.length ?? 0} connections
           </span>
           {connectingFrom && (
             <span className="text-[11px] text-blue-400">
