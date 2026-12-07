@@ -147,6 +147,42 @@ test('catalog includes code_js and merge_items nodes', () => {
   assert.ok(WORKFLOW_NODE_CATALOG.some((c) => c.kind === 'merge_items'));
 });
 
+test('catalog includes practical data shaping nodes for common automation flows', () => {
+  for (const kind of ['filter_items', 'sort_items', 'limit_items', 'aggregate_items', 'split_out']) {
+    assert.ok(WORKFLOW_NODE_CATALOG.some((entry) => entry.kind === kind), `Missing ${kind}`);
+  }
+});
+
+test('n8n JSON round-trip preserves node notes and retry/error settings', () => {
+  const graph: WorkflowGraph = {
+    id: 'wf_settings',
+    name: 'Settings Pipeline',
+    description: 'Round-trip settings test',
+    active: true,
+    nodes: [
+      {
+        ...sampleNodes[0],
+        notes: 'Validate the incoming payload before routing.',
+        settings: {
+          retryOnFail: true,
+          maxTries: 4,
+          waitBetweenTriesMs: 800,
+          onError: 'continueErrorOutput',
+          alwaysOutputData: true,
+          executeOnce: false,
+        },
+      },
+    ],
+    edges: [],
+    lastExecution: null,
+    updatedAt: '2026-12-07T00:00:00Z',
+  };
+  const exported = toN8nWorkflowJson(graph);
+  const imported = fromN8nWorkflowJson(exported);
+  assert.equal(imported.nodes[0].notes, graph.nodes[0].notes);
+  assert.deepEqual(imported.nodes[0].settings, graph.nodes[0].settings);
+});
+
 test('matchesCronExpression matches UTC dates, ranges, steps, and lists accurately', () => {
   // 2026-12-03 is a Thursday (UTC day 4) at 09:00 UTC
   const thuMorning = new Date(Date.UTC(2026, 11, 3, 9, 0, 0));
