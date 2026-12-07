@@ -34,24 +34,24 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: NavTab; label: strin
   {
     label: 'WORKSPACE',
     items: [
-      { id: 'studio', label: 'Workflow canvas', icon: GitFork },
-      { id: 'executions', label: 'Executions', icon: Activity },
-      { id: 'command', label: 'Command center', icon: LayoutDashboard },
+      { id: 'studio', label: 'Automations', icon: GitFork },
+      { id: 'executions', label: 'Run history', icon: Activity },
+      { id: 'command', label: 'Ask AI', icon: LayoutDashboard },
     ],
   },
   {
-    label: 'REVIEW',
-    items: [{ id: 'approvals', label: 'Approvals', icon: CheckSquare }],
+    label: 'NEEDS YOUR REVIEW',
+    items: [{ id: 'approvals', label: 'Review actions', icon: CheckSquare }],
   },
   {
-    label: 'RESOURCES',
-    items: [{ id: 'trackers', label: 'Knowledge & CRM', icon: Database }],
+    label: 'YOUR INFORMATION',
+    items: [{ id: 'trackers', label: 'Information & contacts', icon: Database }],
   },
   {
     label: 'SETTINGS',
     items: [
-      { id: 'vault', label: 'Credentials', icon: KeyRound },
-      { id: 'ai-gateway', label: 'AI Gateway', icon: Sparkles },
+      { id: 'vault', label: 'Connected apps', icon: KeyRound },
+      { id: 'ai-gateway', label: 'AI settings', icon: Sparkles },
     ],
   },
 ];
@@ -78,7 +78,7 @@ export function Sidebar({
             <span className="block font-display text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">
               Mini Agent
             </span>
-            <span className="block text-[10px] tracking-wide text-slate-500">AI AUTOMATION WORKSPACE</span>
+            <span className="block text-[10px] tracking-wide text-slate-500">MAKE EVERYDAY TASKS EASIER</span>
           </div>
         </div>
         <button
