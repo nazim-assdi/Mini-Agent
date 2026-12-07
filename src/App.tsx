@@ -11,13 +11,13 @@ import { AIGatewayView } from './components/AIGatewayView';
 import { ExecutionsView } from './components/ExecutionsView';
 
 const TAB_TITLES: Record<NavTab, string> = {
-  studio: 'Workflow Studio',
-  executions: 'Executions History',
-  command: 'Command Center',
-  approvals: 'Approval Queue',
-  trackers: 'Knowledge & CRM',
-  vault: 'Credentials Vault',
-  'ai-gateway': 'Unified AI Gateway',
+  studio: 'Automations',
+  executions: 'Run history',
+  command: 'Ask AI',
+  approvals: 'Review actions',
+  trackers: 'Information & contacts',
+  vault: 'Connect apps',
+  'ai-gateway': 'AI settings',
 };
 
 export default function App() {
