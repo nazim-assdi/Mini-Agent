@@ -53,6 +53,7 @@ import {
   canConnectNodes,
   layoutWorkflowNodes,
   toN8nWorkflowJson,
+  validateWorkflowGraph,
   WORKFLOW_NODE_CATALOG,
 } from '../../server/workflowEngine';
 import type { NavTab } from './Sidebar';
@@ -199,6 +200,8 @@ export function WorkflowStudioView({
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importJsonText, setImportJsonText] = useState('');
   const [importing, setImporting] = useState(false);
+  const [validationModalOpen, setValidationModalOpen] = useState(false);
+  const [validationIssues, setValidationIssues] = useState<ReturnType<typeof validateWorkflowGraph>>([]);
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [copiedJson, setCopiedJson] = useState(false);
@@ -1281,6 +1284,20 @@ export function WorkflowStudioView({
             <button
               type="button"
               onClick={() => {
+                if (!draftGraph) return;
+                setValidationIssues(validateWorkflowGraph(draftGraph));
+                setValidationModalOpen(true);
+              }}
+              disabled={!draftGraph}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Validate</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setFlowMenuOpen((v) => !v);
                 setPaletteOpen(false);
                 setAiPanelOpen(false);
@@ -1353,6 +1370,52 @@ export function WorkflowStudioView({
           </div>
         </div>
       </header>
+
+        {validationModalOpen && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px]"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setValidationModalOpen(false); }}
+          >
+            <div role="dialog" aria-modal="true" aria-label="Workflow validation" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-700 bg-[#101722] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-100">Workflow preflight</h3>
+                  <p className="mt-1 text-[11px] text-slate-500">Check structure before execution</p>
+                </div>
+                <button type="button" onClick={() => setValidationModalOpen(false)} aria-label="Close validation report" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"><X className="h-4 w-4"/></button>
+              </div>
+              <div className="max-h-[55vh] space-y-2 overflow-y-auto p-4">
+                {validationIssues.length === 0 ? (
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-4 text-center">
+                    <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-400"/>
+                    <p className="mt-2 text-sm font-semibold text-emerald-200">Ready to execute</p>
+                    <p className="mt-1 text-xs text-slate-400">No structural errors or safety warnings were detected.</p>
+                  </div>
+                ) : validationIssues.map((issue, index) => (
+                  <div key={`${issue.nodeId || 'graph'}-${issue.title}-${index}`} className={`rounded-xl border p-3 ${issue.severity === 'error' ? 'border-rose-500/25 bg-rose-500/[0.05]' : 'border-amber-500/25 bg-amber-500/[0.04]'}`}>
+                    <div className="flex items-center gap-2">
+                      {issue.severity === 'error' ? <ShieldAlert className="h-4 w-4 text-rose-300"/> : <ShieldCheck className="h-4 w-4 text-amber-300"/>}
+                      <span className={`text-xs font-semibold ${issue.severity === 'error' ? 'text-rose-200' : 'text-amber-200'}`}>{issue.title}</span>
+                      <span className="ml-auto text-[9px] uppercase tracking-wide text-slate-500">{issue.severity}</span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-5 text-slate-300">{issue.message}</p>
+                    {issue.nodeId && (
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedNodeId(issue.nodeId || null); setInspectorTab('settings'); setValidationModalOpen(false); }}
+                        className="mt-2 text-[10px] font-semibold text-blue-300 hover:text-blue-200"
+                      >Open node settings</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3">
+                <span className="text-[10px] text-slate-500">{validationIssues.filter((issue) => issue.severity === 'error').length} errors · {validationIssues.filter((issue) => issue.severity === 'warning').length} warnings</span>
+                <button type="button" onClick={() => setValidationModalOpen(false)} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700">Done</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {commandPaletteOpen && (
           <div
