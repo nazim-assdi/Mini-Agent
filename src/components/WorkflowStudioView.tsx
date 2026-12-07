@@ -145,6 +145,8 @@ function getNodeIcon(kind: WorkflowNodeKind) {
       return <Database className="w-4 h-4 text-emerald-400" />;
     case 'split_out':
       return <GitBranch className="w-4 h-4 text-emerald-400" />;
+    case 'unsupported_node':
+      return <ShieldAlert className="w-4 h-4 text-rose-400" />;
   }
 }
 
@@ -1755,7 +1757,7 @@ export function WorkflowStudioView({
             </div>
             {(['trigger', 'ai', 'logic', 'action'] as const).map((cat) => {
               const filtered = WORKFLOW_NODE_CATALOG.filter((node) =>
-                node.category === cat && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+                node.kind !== 'unsupported_node' && node.category === cat && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
               );
               if (filtered.length === 0) return null;
               return (
@@ -1778,7 +1780,7 @@ export function WorkflowStudioView({
               );
             })}
             {WORKFLOW_NODE_CATALOG.filter((node) =>
-              `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
+              node.kind !== 'unsupported_node' && `${node.label} ${node.defaultSubtitle} ${node.kind}`.toLowerCase().includes(nodeSearchQuery.toLowerCase())
             ).length === 0 && (
               <p className="rounded-lg border border-dashed border-slate-700 px-3 py-5 text-center text-[11px] text-slate-500">No matching nodes. Try another search.</p>
             )}
@@ -2199,6 +2201,22 @@ export function WorkflowStudioView({
                 </button>
               </div>
             </div>
+
+            {selectedNode.kind === 'unsupported_node' && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-200">
+                  <ShieldAlert className="h-4 w-4" />
+                  Unsupported n8n node
+                </div>
+                <p className="break-all font-mono text-[11px] text-slate-300">
+                  {String(selectedNode.config.originalN8nType || 'Unknown node type')}
+                </p>
+                <p className="text-[10px] leading-4 text-slate-400">
+                  This imported node is preserved for re-export, but Mini Agent cannot execute it yet. Replace it with a supported node or keep it unchanged for export back to n8n.
+                </p>
+                <p className="text-[10px] text-slate-500">Original node parameters are retained in this workflow.</p>
+              </div>
+            )}
 
             {selectedNode.kind === 'webhook_trigger' && (
               <div className="rounded-lg bg-[#0B0F17] border border-slate-800/80 p-3 space-y-2">
