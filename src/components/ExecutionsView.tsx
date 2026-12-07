@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Webhook,
   Play,
+  Bug,
+  Loader2,
 } from 'lucide-react';
 import type {
   DashboardSnapshot,
@@ -19,15 +21,18 @@ import { formatShortTime } from './PlatformMeta';
 interface ExecutionsViewProps {
   snapshot: DashboardSnapshot;
   onOpenWorkflow: (workflowId: string) => void;
+  onDebugExecution: (runId: string, nodeId: string) => Promise<void>;
 }
 
-export function ExecutionsView({ snapshot, onOpenWorkflow }: ExecutionsViewProps) {
+export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: ExecutionsViewProps) {
   const executions = snapshot.workflowExecutions ?? [];
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [sourceFilter, setSourceFilter] = useState<string>('All');
   const [selectedRunId, setSelectedRunId] = useState<string>(executions[0]?.id ?? '');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [jsonTab, setJsonTab] = useState<'output' | 'input'>('output');
+  const [replaying, setReplaying] = useState(false);
+  const [replayError, setReplayError] = useState<string | null>(null);
 
   const filtered = executions.filter((run) => {
     const matchStatus = statusFilter === 'All' || run.status === statusFilter;
@@ -273,9 +278,32 @@ export function ExecutionsView({ snapshot, onOpenWorkflow }: ExecutionsViewProps
                   </div>
 
                   {selectedNodeEntry?.error && (
-                    <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
-                      {selectedNodeEntry.error}
-                    </p>
+                    <div className="space-y-2">
+                      <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                        {selectedNodeEntry.error}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={replaying || !activeRun}
+                        onClick={async () => {
+                          if (!activeRun || !selectedNodeEntry) return;
+                          setReplaying(true);
+                          setReplayError(null);
+                          try {
+                            await onDebugExecution(activeRun.id, selectedNodeEntry.nodeId);
+                          } catch (err) {
+                            setReplayError(err instanceof Error ? err.message : 'Debug replay failed.');
+                          } finally {
+                            setReplaying(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-500/20 disabled:opacity-50"
+                      >
+                        {replaying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bug className="h-3.5 w-3.5" />}
+                        Debug failed node with original input
+                      </button>
+                      {replayError && <p role="alert" className="text-[11px] text-rose-300">{replayError}</p>}
+                    </div>
                   )}
 
                   <pre className="bg-[#0B0F17] border border-slate-800/80 rounded-lg p-3.5 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-words max-h-[380px] overflow-y-auto">
