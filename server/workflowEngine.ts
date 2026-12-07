@@ -425,7 +425,7 @@ export function toN8nWorkflowJson(graph: WorkflowGraph): Record<string, unknown>
       position: [Math.round(node.position.x), Math.round(node.position.y)],
       parameters: node.config,
       ...(node.disabled ? { disabled: true } : {}),
-      ...(node.notes ? { notes: node.notes }),
+      ...(node.notes ? { notes: node.notes } : {}),
       ...(node.settings && Object.keys(node.settings).length ? { settings: node.settings } : {}),
     };
   });
