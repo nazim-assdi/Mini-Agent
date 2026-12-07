@@ -10,6 +10,32 @@ interface CredentialsVaultViewProps {
 
 const PLATFORMS: PlatformId[] = ['telegram', 'youtube', 'facebook', 'linkedin', 'whatsapp'];
 
+const VAULT_FIELD_HELP: Record<string, { label: string; help: string; placeholder: string }> = {
+  bot_token: { label: 'Bot access token', help: 'Create a bot with Telegram BotFather and paste its token here. Keep it private.', placeholder: 'Paste your Telegram bot token' },
+  chat_id: { label: 'Chat ID', help: 'The Telegram chat where Mini Agent should send you updates.', placeholder: 'Enter your Telegram chat ID' },
+  oauth_token: { label: 'Access token', help: 'Paste the access token from your YouTube or LinkedIn developer setup.', placeholder: 'Paste your access token' },
+  channel_id: { label: 'YouTube channel ID', help: 'The ID of the YouTube channel you want Mini Agent to use.', placeholder: 'Enter your channel ID' },
+  meta_access_token: { label: 'Meta access token', help: 'A Meta Graph API token with access to the Facebook Page you want to manage.', placeholder: 'Paste your Meta access token' },
+  page_id: { label: 'Facebook Page ID', help: 'The Page ID for the Facebook Page you want to publish to.', placeholder: 'Enter your Page ID' },
+  ad_account_id: { label: 'Ad account ID', help: 'Your Meta ad account ID. It often starts with act_.', placeholder: 'act_…' },
+  li_at_cookie: { label: 'LinkedIn session cookie', help: 'Sensitive browser-session data. Only use this on a private, trusted deployment and never share it.', placeholder: 'Paste your LinkedIn session cookie' },
+  cloud_api_token: { label: 'WhatsApp access token', help: 'The Cloud API token from your Meta WhatsApp Business setup.', placeholder: 'Paste your WhatsApp token' },
+  phone_number_id: { label: 'WhatsApp phone number ID', help: 'The phone number ID shown in your WhatsApp Cloud API settings.', placeholder: 'Enter your phone number ID' },
+  verify_token: { label: 'Webhook verification token', help: 'A private word or phrase you choose. It must match the token in your webhook setup.', placeholder: 'Choose a verification token' },
+};
+
+function getVaultFieldLabel(fieldKey: string, fallback: string): string {
+  return VAULT_FIELD_HELP[fieldKey]?.label || fallback;
+}
+
+function getVaultFieldHelp(fieldKey: string): string | null {
+  return VAULT_FIELD_HELP[fieldKey]?.help || null;
+}
+
+function getVaultFieldPlaceholder(fieldKey: string, fallback: string): string {
+  return VAULT_FIELD_HELP[fieldKey]?.placeholder || fallback;
+}
+
 export function CredentialsVaultView({
   snapshot,
   onRefreshSnapshot,
@@ -126,6 +152,8 @@ export function CredentialsVaultView({
         </div>
       )}
 
+      <p className="-mt-2 max-w-3xl text-xs leading-5 text-slate-400">Save the access details for services you want to use. Mini Agent protects saved secrets, but you still need to create the service access tokens in the relevant provider account.</p>
+
       {/* Safety Guardrails Panel */}
       <section className="bg-[#121823] border border-slate-800/80 rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
@@ -211,6 +239,10 @@ export function CredentialsVaultView({
         </form>
       </section>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-100">Your connected services</h3>
+        <span className="text-[10px] text-slate-500">Credentials are hidden after saving</span>
+      </div>
       {/* External Platform Tokens Vault */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {PLATFORMS.map((platform) => {
@@ -229,7 +261,7 @@ export function CredentialsVaultView({
                   </h3>
                 </div>
                 <span className="text-xs text-slate-400">
-                  {fields.filter((f) => f.configured).length}/{fields.length} configured
+                  {fields.filter((f) => f.configured).length === fields.length && fields.length > 0 ? 'All details saved' : `${fields.filter((f) => f.configured).length} of ${fields.length} details saved`}
                 </span>
               </div>
 
@@ -240,11 +272,11 @@ export function CredentialsVaultView({
                     <div key={key}>
                       <div className="flex items-center justify-between text-xs mb-1">
                         <label htmlFor={key} className="text-slate-300">
-                          {field.label}
+                          {getVaultFieldLabel(field.fieldKey, field.label)}
                         </label>
                         {field.configured && (
                           <span className="font-mono text-[11px] text-emerald-400">
-                            Stored: {field.maskedPreview}
+                            Saved: {field.maskedPreview}
                           </span>
                         )}
                       </div>
@@ -257,11 +289,12 @@ export function CredentialsVaultView({
                         }
                         placeholder={
                           field.configured
-                            ? 'Enter new value to rotate credential'
-                            : `Enter ${field.label}`
+                            ? 'Enter a new value to replace the saved one'
+                            : getVaultFieldPlaceholder(field.fieldKey, `Enter ${field.label}`)
                         }
                         className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
                       />
+                      {getVaultFieldHelp(field.fieldKey) && <p className="mt-1 text-[10px] leading-4 text-slate-500">{getVaultFieldHelp(field.fieldKey)}</p>}
                     </div>
                   );
                 })}
@@ -279,7 +312,7 @@ export function CredentialsVaultView({
                   ) : (
                     <KeyRound className="w-3.5 h-3.5" />
                   )}
-                  <span>Encrypt & Save</span>
+                  <span>Save connection details</span>
                 </button>
 
                 {platform === 'telegram' && (
@@ -289,7 +322,7 @@ export function CredentialsVaultView({
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-blue-400 hover:text-blue-300"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Test Telegram Ping</span>
+                    <span>Send a test message</span>
                   </button>
                 )}
               </div>
