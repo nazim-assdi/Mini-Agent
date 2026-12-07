@@ -163,6 +163,18 @@ db.exec(`
     model_priority_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS workflow_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_id TEXT NOT NULL,
+    version_number INTEGER NOT NULL,
+    graph_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(workflow_id, version_number)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_workflow_versions_workflow
+    ON workflow_versions (workflow_id, version_number DESC);
 `);
 
 export interface VaultSchemaField {
@@ -843,8 +855,44 @@ function migrateExistingAiNodeLabels() {
 
 migrateExistingAiNodeLabels();
 
+export interface WorkflowVersionRecord {
+  version: number;
+  createdAt: string;
+  name: string;
+  description: string;
+  active: boolean;
+  nodeCount: number;
+  edgeCount: number;
+  graph: Pick<WorkflowGraph, 'name' | 'description' | 'active' | 'nodes' | 'edges'>;
+}
+
 export function saveWorkflowGraph(graph: WorkflowGraph): WorkflowGraph {
   const now = new Date().toISOString();
+  const previous = db.prepare(
+    'SELECT name, description, active, nodes_json, edges_json FROM workflow_graphs WHERE id = ?'
+  ).get(graph.id) as {
+    name: string;
+    description: string;
+    active: number;
+    nodes_json: string;
+    edges_json: string;
+  } | undefined;
+  const nextVersionPayload = {
+    name: graph.name,
+    description: graph.description,
+    active: graph.active,
+    nodes: graph.nodes,
+    edges: graph.edges,
+  };
+  const previousPayload = previous ? {
+    name: previous.name,
+    description: previous.description,
+    active: Boolean(previous.active),
+    nodes: JSON.parse(previous.nodes_json),
+    edges: JSON.parse(previous.edges_json),
+  } : null;
+  const versionChanged = !previousPayload || JSON.stringify(previousPayload) !== JSON.stringify(nextVersionPayload);
+
   db.prepare(`
     INSERT INTO workflow_graphs (id, name, description, active, nodes_json, edges_json, last_execution_json, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -866,10 +914,61 @@ export function saveWorkflowGraph(graph: WorkflowGraph): WorkflowGraph {
     graph.lastExecution ? JSON.stringify(graph.lastExecution) : null,
     now
   );
+
+  if (versionChanged) {
+    const maxRow = db.prepare(
+      'SELECT COALESCE(MAX(version_number), 0) as current FROM workflow_versions WHERE workflow_id = ?'
+    ).get(graph.id) as { current: number };
+    const version = Number(maxRow.current || 0) + 1;
+    db.prepare(`
+      INSERT INTO workflow_versions (workflow_id, version_number, graph_json, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(graph.id, version, JSON.stringify(nextVersionPayload), now);
+    db.prepare(`
+      DELETE FROM workflow_versions
+      WHERE workflow_id = ? AND version_number <= ?
+    `).run(graph.id, Math.max(0, version - 50));
+  }
   return { ...graph, updatedAt: now };
 }
 
+export function getWorkflowVersionHistory(workflowId: string): WorkflowVersionRecord[] {
+  const rows = db.prepare(`
+    SELECT version_number, graph_json, created_at
+    FROM workflow_versions
+    WHERE workflow_id = ?
+    ORDER BY version_number DESC
+    LIMIT 50
+  `).all(workflowId) as Array<{
+    version_number: number;
+    graph_json: string;
+    created_at: string;
+  }>;
+  return rows.map((row) => {
+    const graph = JSON.parse(row.graph_json) as WorkflowVersionRecord['graph'];
+    return {
+      version: row.version_number,
+      createdAt: row.created_at,
+      name: graph.name,
+      description: graph.description,
+      active: graph.active,
+      nodeCount: graph.nodes.length,
+      edgeCount: graph.edges.length,
+      graph,
+    };
+  });
+}
+
+export function getWorkflowVersionSnapshot(workflowId: string, version: number): WorkflowVersionRecord['graph'] | null {
+  const row = db.prepare(`
+    SELECT graph_json FROM workflow_versions WHERE workflow_id = ? AND version_number = ?
+  `).get(workflowId, version) as { graph_json: string } | undefined;
+  if (!row) return null;
+  return JSON.parse(row.graph_json) as WorkflowVersionRecord['graph'];
+}
+
 export function deleteWorkflowGraph(id: string): void {
+  db.prepare('DELETE FROM workflow_versions WHERE workflow_id = ?').run(id);
   db.prepare('DELETE FROM workflow_graphs WHERE id = ?').run(id);
 }
 
