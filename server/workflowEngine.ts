@@ -366,6 +366,81 @@ export function topologicalSortNodes(
   };
 }
 
+export interface WorkflowValidationIssue {
+  severity: 'error' | 'warning';
+  nodeId?: string;
+  title: string;
+  message: string;
+}
+
+export function validateWorkflowGraph(graph: WorkflowGraph): WorkflowValidationIssue[] {
+  const issues: WorkflowValidationIssue[] = [];
+  const nodes = graph.nodes ?? [];
+  const edges = graph.edges ?? [];
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const duplicates = nodes
+    .map((node) => node.id)
+    .filter((id, index, list) => list.indexOf(id) !== index);
+  if (nodes.length === 0) {
+    issues.push({ severity: 'error', title: 'Empty workflow', message: 'Add at least one node before running this workflow.' });
+    return issues;
+  }
+  for (const id of [...new Set(duplicates)]) {
+    issues.push({ severity: 'error', nodeId: id, title: 'Duplicate node ID', message: `Node ID "${id}" is used more than once.` });
+  }
+  if (!nodes.some((node) => node.category === 'trigger')) {
+    issues.push({ severity: 'error', title: 'Missing trigger', message: 'Add a Manual, Webhook, Schedule, Telegram or WhatsApp trigger.' });
+  }
+  for (const edge of edges) {
+    if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) {
+      issues.push({ severity: 'error', title: 'Broken connection', message: `Connection ${edge.id} points to a node that no longer exists.` });
+    }
+    if (edge.source === edge.target) {
+      issues.push({ severity: 'error', nodeId: edge.source, title: 'Self connection', message: 'A node cannot connect to itself.' });
+    }
+  }
+  const sorted = topologicalSortNodes(nodes, edges);
+  if (sorted.hasCycle) {
+    issues.push({ severity: 'error', title: 'Circular connection', message: 'Remove circular wires; this workflow must be a directed acyclic graph.' });
+  }
+  for (const node of nodes) {
+    const incoming = edges.filter((edge) => edge.target === node.id && nodeIds.has(edge.source));
+    if (node.category !== 'trigger' && incoming.length === 0) {
+      issues.push({ severity: 'warning', nodeId: node.id, title: 'Unconnected node', message: `"${node.label}" has no upstream connection and will not receive workflow data.` });
+    }
+    if (node.kind === 'http_request') {
+      const url = String(node.config.url || '').trim();
+      if (!url) issues.push({ severity: 'error', nodeId: node.id, title: 'Missing request URL', message: 'Set a URL for the HTTP Request node.' });
+      const method = String(node.config.method || 'POST').toUpperCase();
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) {
+        issues.push({ severity: 'error', nodeId: node.id, title: 'Invalid HTTP method', message: `"${method}" is not supported by the HTTP Request node.` });
+      }
+    }
+    if (node.kind === 'code_js' && !String(node.config.jsCode || '').trim()) {
+      issues.push({ severity: 'warning', nodeId: node.id, title: 'Empty code node', message: 'The Code node has no JavaScript to execute.' });
+    }
+    if (node.kind === 'meta_ad_campaign' || node.kind === 'linkedin_easy_apply') {
+      const ancestors = new Set<string>();
+      const queue = incoming.map((edge) => edge.source);
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        if (ancestors.has(current)) continue;
+        ancestors.add(current);
+        for (const edge of edges) if (edge.target === current && !ancestors.has(edge.source)) queue.push(edge.source);
+      }
+      if (![...ancestors].some((id) => nodes.find((candidate) => candidate.id === id)?.kind === 'hitl_approval')) {
+        issues.push({
+          severity: 'warning',
+          nodeId: node.id,
+          title: 'Approval gate recommended',
+          message: `"${node.label}" is a high-impact action. Add a HITL Approval Gate before it.`,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 export function layoutWorkflowNodes(
   nodes: WorkflowNodeData[],
   edges: WorkflowEdge[]
