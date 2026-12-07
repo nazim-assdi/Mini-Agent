@@ -72,14 +72,14 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
       return (
         <span className="inline-flex items-center gap-1.5 text-amber-400">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Awaiting Approval</span>
+          <span>Needs your review</span>
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1.5 text-rose-400">
         <ShieldAlert className="w-3.5 h-3.5" />
-        <span>{status}</span>
+        <span>{status === 'Blocked' ? 'Stopped by a safety check' : status === 'Failed' ? 'Could not finish' : status}</span>
       </span>
     );
   }
@@ -100,7 +100,7 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {st}
+                {st === 'All' ? 'All runs' : st === 'Completed' ? 'Successful' : st === 'Awaiting Approval' ? 'Needs review' : st === 'Blocked' ? 'Stopped' : 'Failed'}
               </button>
             )
           )}
@@ -116,10 +116,10 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
             onChange={(e) => setSourceFilter(e.target.value)}
             className="rounded-lg bg-[#121823] border border-slate-800 px-3 py-1.5 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
           >
-            <option value="All">All Triggers</option>
-            <option value="manual">Manual</option>
-            <option value="webhook">Webhook</option>
-            <option value="schedule">Schedule</option>
+            <option value="All">Started in any way</option>
+            <option value="manual">Started by me</option>
+            <option value="webhook">Started by another app</option>
+            <option value="schedule">Started on a schedule</option>
           </select>
         </div>
       </div>
@@ -127,9 +127,9 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
       {filtered.length === 0 ? (
         <div className="bg-[#121823] border border-slate-800/80 rounded-xl p-10 text-center space-y-2">
           <Activity className="w-6 h-6 text-slate-500 mx-auto" />
-          <p className="text-sm font-medium text-slate-200">No workflow executions recorded yet</p>
+          <p className="text-sm font-medium text-slate-200">No runs to show yet</p>
           <p className="text-xs text-slate-400">
-            Execute a workflow from the Canvas or trigger a live webhook endpoint to inspect runs here.
+            When you run an automation, its progress and results will appear here.
           </p>
         </div>
       ) : (
@@ -191,8 +191,7 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                     {activeRun.workflowName}
                   </h2>
                   <p className="text-xs font-mono text-slate-400 mt-0.5">
-                    Run {activeRun.id} · {Object.keys(activeRun.nodeResults).length} nodes ·{' '}
-                    {activeRun.durationMs}ms
+                    {Object.keys(activeRun.nodeResults).length} steps · {activeRun.durationMs} ms
                   </p>
                 </div>
                 {activeWorkflow && (
@@ -201,7 +200,7 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                     onClick={() => onOpenWorkflow(activeWorkflow.id)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap"
                   >
-                    <span>Open in Canvas</span>
+                    <span>View automation</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -210,7 +209,7 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-5 space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Executed Nodes
+                    Steps in this run
                   </p>
                   {nodeEntries.map(([nodeId, res]) => {
                     const active = selectedNodeEntry?.nodeId === nodeId;
@@ -256,7 +255,7 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                             : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        Output JSON
+                        Output data
                       </button>
                       <button
                         type="button"
@@ -267,12 +266,12 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                             : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        Input JSON
+                        Input data
                       </button>
                     </div>
                     {selectedNodeEntry && (
-                      <span className="text-[11px] font-mono text-slate-400">
-                        {selectedNodeEntry.itemsCount} item
+                      <span className="text-[11px] text-slate-400">
+                        {selectedNodeEntry.itemsCount} {selectedNodeEntry.itemsCount === 1 ? 'item' : 'items'}
                       </span>
                     )}
                   </div>
@@ -300,21 +299,24 @@ export function ExecutionsView({ snapshot, onOpenWorkflow, onDebugExecution }: E
                         className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-500/20 disabled:opacity-50"
                       >
                         {replaying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bug className="h-3.5 w-3.5" />}
-                        Debug failed node with original input
+                        Retry this failed step using its original input
                       </button>
                       {replayError && <p role="alert" className="text-[11px] text-rose-300">{replayError}</p>}
                     </div>
                   )}
 
-                  <pre className="bg-[#0B0F17] border border-slate-800/80 rounded-lg p-3.5 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-words max-h-[380px] overflow-y-auto">
-                    {JSON.stringify(
-                      jsonTab === 'input'
-                        ? (selectedNodeEntry?.input ?? {})
-                        : (selectedNodeEntry?.output ?? {}),
-                      null,
-                      2
-                    )}
-                  </pre>
+                  <details className="rounded-xl border border-slate-800 bg-[#0B0F17]/50 px-3 py-2">
+                    <summary className="cursor-pointer text-[11px] font-medium text-slate-400">Technical data (optional)</summary>
+                    <pre className="mt-3 max-h-[380px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800/80 bg-[#0B0F17] p-3.5 text-[11px] font-mono text-slate-300">
+                      {JSON.stringify(
+                        jsonTab === 'input'
+                          ? (selectedNodeEntry?.input ?? {})
+                          : (selectedNodeEntry?.output ?? {}),
+                        null,
+                        2
+                      )}
+                    </pre>
+                  </details>
                 </div>
               </div>
             </div>
