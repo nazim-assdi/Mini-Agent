@@ -1724,41 +1724,6 @@ export async function executeWorkflowGraphRun(
   }
 
   const finalStatus: NonNullable<WorkflowGraph['lastExecution']>['status'] = blockedByGuardrail
-      nodeResults[node.id] = {
-        nodeId: node.id,
-        status: 'error',
-        durationMs: Math.max(1, Date.now() - startMs),
-        itemsCount: 0,
-        input: inputSnapshot,
-        output: {},
-        error: msg,
-      };
-      activeHandlesByNode.set(node.id, new Set());
-      const failedGraph: WorkflowGraph = {
-        ...graph,
-        lastExecution: {
-          runId,
-          status: 'Failed',
-          executedAt: now,
-          nodeResults,
-        },
-      };
-      saveWorkflowGraph(failedGraph);
-      recordWorkflowExecution({
-        id: runId,
-        workflowId: graph.id,
-        workflowName: graph.name,
-        triggerSource,
-        status: 'Failed',
-        durationMs: Math.max(1, Date.now() - runStartMs),
-        nodeResults,
-        startedAt: now,
-      });
-      throw err;
-    }
-  }
-
-  const finalStatus: NonNullable<WorkflowGraph['lastExecution']>['status'] = blockedByGuardrail
     ? 'Blocked'
     : pausedForHitl
       ? 'Awaiting Approval'
