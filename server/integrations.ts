@@ -1071,7 +1071,11 @@ export async function executeWorkflowGraphRun(
         const offset = Math.min(sourceItems.length, Math.max(0, Math.round(Number(cfg.offset ?? 0))));
         const keep = String(cfg.keep || 'first');
         const available = sourceItems.slice(offset);
-        const items = keep === 'last' ? available.slice(-maxItems || available.length) : available.slice(0, maxItems);
+        const items = maxItems === 0
+          ? []
+          : keep === 'last'
+            ? available.slice(-maxItems)
+            : available.slice(0, maxItems);
         output = { ...nodeInput, items, count: items.length, totalItems: sourceItems.length, offset, limit: maxItems };
       } else if (node.kind === 'aggregate_items') {
         const sourceItems = Array.isArray(nodeInput.items) ? nodeInput.items : [nodeInput];
