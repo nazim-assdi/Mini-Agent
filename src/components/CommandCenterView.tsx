@@ -22,19 +22,16 @@ interface CommandCenterViewProps {
 
 const QUICK_PRESETS = [
   {
-    label: 'YouTube + Social + Jobs',
-    command:
-      'Upload our Q4 automation walkthrough video to YouTube with SEO tags, post a teaser on Facebook & LinkedIn, and apply to 3 remote Senior Accounting jobs.',
+    label: 'Summarize a message',
+    command: 'Summarize the latest incoming customer message and list the important points.',
   },
   {
-    label: 'Meta Traffic Campaign',
-    command:
-      'Launch a $25/day Meta Traffic ad campaign targeting US & UK SaaS founders.',
+    label: 'Prepare a daily summary',
+    command: 'Prepare a short daily summary of tasks and anything that needs my attention.',
   },
   {
-    label: 'Daily Ad Audit Cron',
-    command:
-      'Schedule a daily 18:00 UTC workflow to audit Facebook Ad spend and notify Telegram.',
+    label: 'Organize new leads',
+    command: 'Review new leads, group them by priority, and show me the results.',
   },
 ];
 
@@ -160,12 +157,12 @@ export function CommandCenterView({
       {/* 4-Column KPI Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#121823] border border-slate-800/80 rounded-xl p-4">
-          <p className="text-xs text-slate-400">Orchestrated Tasks</p>
+          <p className="text-xs text-slate-400">Tasks handled</p>
           <p className="mt-1.5 text-2xl font-display font-semibold tabular-nums text-slate-100">
             {snapshot.tasks.length}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Gemini Function Calling · 6 Sub-Agents
+            Tasks handled by Mini Agent
           </p>
         </div>
 
@@ -174,12 +171,12 @@ export function CommandCenterView({
           onClick={() => onNavigate('approvals')}
           className="text-left bg-[#121823] border border-slate-800/80 hover:border-amber-500/40 rounded-xl p-4 transition-colors"
         >
-          <p className="text-xs text-slate-400">Pending HITL Approvals</p>
+          <p className="text-xs text-slate-400">Waiting for your review</p>
           <p className="mt-1.5 text-2xl font-display font-semibold tabular-nums text-amber-400">
             {pendingApprovals}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            High-risk actions awaiting sign-off
+            Some actions need your okay before they continue.
           </p>
         </button>
 
@@ -188,7 +185,7 @@ export function CommandCenterView({
           onClick={() => onNavigate('trackers')}
           className="text-left bg-[#121823] border border-slate-800/80 hover:border-slate-700 rounded-xl p-4 transition-colors"
         >
-          <p className="text-xs text-slate-400">Active Daily Ad Spend</p>
+          <p className="text-xs text-slate-400">Active campaign budgets</p>
           <p className="mt-1.5 text-2xl font-display font-semibold tabular-nums text-slate-100">
             ${activeAdDailyBudget.toFixed(2)}{' '}
             <span className="text-sm font-normal text-slate-500">
@@ -196,7 +193,7 @@ export function CommandCenterView({
             </span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Hard Spend Guardrail active
+            Combined daily budgets for active campaigns
           </p>
         </button>
 
@@ -205,25 +202,25 @@ export function CommandCenterView({
           onClick={() => onNavigate('trackers')}
           className="text-left bg-[#121823] border border-slate-800/80 hover:border-slate-700 rounded-xl p-4 transition-colors"
         >
-          <p className="text-xs text-slate-400">LinkedIn Jobs Applied</p>
+          <p className="text-xs text-slate-400">Job applications</p>
           <p className="mt-1.5 text-2xl font-display font-semibold tabular-nums text-emerald-400">
             {appliedJobsCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Playwright Easy Apply tracker
+            Applications tracked here
           </p>
         </button>
       </div>
 
-      {/* Central AI Command Console */}
+      {/* Ask Mini Agent */}
       <section className="bg-[#121823] border border-slate-800/80 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Central AI Command Console
+              Ask Mini Agent
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Issue natural language instructions across YouTube, Meta Ads, LinkedIn, WhatsApp, and Telegram.
+              Describe what you need in everyday words. Start with one simple task; connect more apps when you need them.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -250,7 +247,7 @@ export function CommandCenterView({
             rows={3}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder='e.g. "Upload this video to YouTube with SEO tags, post a teaser on Facebook & LinkedIn, and apply to 5 remote accounting jobs"'
+            placeholder='Example: "Summarize new customer messages and show me which ones need a reply."'
             className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 focus:border-blue-500 focus:outline-none px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 resize-y"
           />
 
@@ -364,7 +361,7 @@ export function CommandCenterView({
             <div className="border-t border-slate-800/80 p-5 bg-[#0E131D] flex-1 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Execution Trace · {activeTask.id}
+                  What Mini Agent is doing
                 </h3>
                 {activeTask.status === 'Awaiting Approval' && (
                   <button
@@ -372,7 +369,7 @@ export function CommandCenterView({
                     onClick={() => onNavigate('approvals')}
                     className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
                   >
-                    <span>Review in Approval Queue</span>
+                    <span>Review this action</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
