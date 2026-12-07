@@ -231,9 +231,49 @@ export const WORKFLOW_NODE_CATALOG: NodeCatalogEntry[] = [
     defaultConfig: {
       method: 'POST',
       url: 'https://httpbin.org/post',
-      bodyJson: '{"source":"omniagent-n8n","summary":"{{ $json.intentSummary }}"}',
+      bodyJson: '{"source":"mini-agent","summary":"{{ $json.intentSummary }}"}',
       executeLive: false,
     },
+  },
+  {
+    kind: 'filter_items',
+    category: 'logic',
+    label: 'Filter',
+    defaultSubtitle: 'Keep items that match a condition',
+    n8nType: 'n8n-nodes-base.filter',
+    defaultConfig: { field: 'status', operator: 'equals', value: 'active' },
+  },
+  {
+    kind: 'sort_items',
+    category: 'logic',
+    label: 'Sort',
+    defaultSubtitle: 'Sort items by a field',
+    n8nType: 'n8n-nodes-base.sort',
+    defaultConfig: { field: 'createdAt', direction: 'asc' },
+  },
+  {
+    kind: 'limit_items',
+    category: 'logic',
+    label: 'Limit',
+    defaultSubtitle: 'Limit items and offset',
+    n8nType: 'n8n-nodes-base.limit',
+    defaultConfig: { maxItems: 10, keep: 'first' },
+  },
+  {
+    kind: 'aggregate_items',
+    category: 'logic',
+    label: 'Aggregate',
+    defaultSubtitle: 'Group and summarize items',
+    n8nType: 'n8n-nodes-base.aggregate',
+    defaultConfig: { operation: 'count', field: '', groupBy: '' },
+  },
+  {
+    kind: 'split_out',
+    category: 'logic',
+    label: 'Split Out',
+    defaultSubtitle: 'Split an array field into items',
+    n8nType: 'n8n-nodes-base.splitOut',
+    defaultConfig: { fieldToSplitOut: 'items', includeOtherFields: true },
   },
 ];
 
@@ -385,6 +425,8 @@ export function toN8nWorkflowJson(graph: WorkflowGraph): Record<string, unknown>
       position: [Math.round(node.position.x), Math.round(node.position.y)],
       parameters: node.config,
       ...(node.disabled ? { disabled: true } : {}),
+      ...(node.notes ? { notes: node.notes }),
+      ...(node.settings && Object.keys(node.settings).length ? { settings: node.settings } : {}),
     };
   });
 
@@ -514,6 +556,8 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
       parameters?: Record<string, string | number | boolean>;
       config?: Record<string, string | number | boolean>;
       subtitle?: string;
+      notes?: string;
+      settings?: WorkflowNodeData['settings'];
     }>;
     connections?: Record<
       string,
@@ -553,6 +597,8 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
       position: pos,
       config,
       ...(n.disabled ? { disabled: true } : {}),
+      ...(typeof n.notes === 'string' ? { notes: n.notes } : {}),
+      ...(n.settings && typeof n.settings === 'object' ? { settings: n.settings } : {}),
     };
   });
 
