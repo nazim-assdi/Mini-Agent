@@ -278,26 +278,26 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
           <div className="max-w-2xl space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.15em] text-blue-200">
               <Sparkles className="h-3.5 w-3.5" />
-              Unified AI Control Plane
+              AI for your automations
             </div>
             <div>
               <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                One API. Twenty AI models. One fallback route.
+                Connect AI once. Let Mini Agent choose a model.
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
-                Connect once through OpenRouter, choose your preferred model, and automatically continue through your backup list when a model is rate-limited or unavailable.
+                Add one OpenRouter key. Choose a model you like, and Mini Agent can try your saved backups when that model is unavailable.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><Workflow className="h-3.5 w-3.5 text-blue-300" /> n8n Workflow Ready</span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Encrypted API Key</span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><Activity className="h-3.5 w-3.5 text-violet-300" /> Automatic Failover</span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><Workflow className="h-3.5 w-3.5 text-blue-300" /> Available in automations</span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Securely saved key</span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-slate-200"><Activity className="h-3.5 w-3.5 text-violet-300" /> Automatic backup</span>
             </div>
           </div>
           <div className="min-w-[180px] rounded-xl border border-white/10 bg-black/15 p-4 backdrop-blur">
-            <div className="flex items-center gap-2 text-xs text-slate-400"><Cpu className="h-4 w-4" /> Model pool</div>
+            <div className="flex items-center gap-2 text-xs text-slate-400"><Cpu className="h-4 w-4" /> Available models</div>
             <div className="mt-2 text-3xl font-semibold tabular-nums text-white">{models.length || '—'}<span className="ml-1 text-sm font-medium text-slate-400">/ 20</span></div>
-            <div className="mt-1 text-xs text-slate-400">{activeFallbackCount} backup models enabled</div>
+            <div className="mt-1 text-xs text-slate-400">{activeFallbackCount} backup models saved</div>
           </div>
         </div>
       </section>
@@ -314,13 +314,14 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
         <section className="rounded-2xl border border-slate-800 bg-[#111823] p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><KeyRound className="h-4 w-4 text-blue-400" /> Gateway connection</div>
-              <p className="mt-1 text-xs leading-5 text-slate-400">Use one OpenRouter API key for all model requests. The key is encrypted server-side with the existing vault.</p>
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><KeyRound className="h-4 w-4 text-blue-400" /> AI provider connection</div>
+              <p className="mt-1 text-xs leading-5 text-slate-400">Use one OpenRouter API key for AI features. Mini Agent saves it securely on the server.</p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${configured ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>{configured ? 'Connected' : 'Not connected'}</span>
           </div>
           <form onSubmit={saveApiKey} className="mt-4 space-y-3">
             <label htmlFor="openrouter-key" className="block text-xs font-medium text-slate-300">OpenRouter API key</label>
+            <p className="text-[11px] leading-5 text-slate-500">Paste the key from your OpenRouter account. Keep it private; Mini Agent saves it on the server.</p>
             <div className="flex gap-2">
               <input
                 id="openrouter-key"
@@ -337,10 +338,10 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-slate-500">{configured ? `Saved key: ${keyPreview || '••••••••'}` : 'The API key is never stored in browser storage.'}</p>
               <button type="submit" disabled={savingKey || !keyInput.trim()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
-                {savingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save encrypted key
+                {savingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save key
               </button>
               <button type="button" onClick={() => void testConnection()} disabled={testingConnection || !configured} className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40">
-                {testingConnection ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />} Test live connection
+                {testingConnection ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />} Test connection
               </button>
             </div>
           </form>
@@ -355,20 +356,23 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
               )}
             </div>
           )}
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-700/70 bg-slate-900/60 p-3 text-[11px] leading-5 text-slate-400">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            API requests are sent from your server. Avoid placing this key in frontend environment variables, workflow JSON, or public repositories. For restart-safe decryption, set a stable VAULT_MASTER_KEY in the server environment before saving credentials; otherwise the existing vault uses an in-memory fallback key.
-          </div>
+          <details className="mt-4 rounded-xl border border-slate-700/70 bg-slate-900/60 p-3">
+            <summary className="cursor-pointer text-[11px] font-medium text-slate-400">Advanced server security note</summary>
+            <div className="mt-2 flex items-start gap-2 text-[11px] leading-5 text-slate-400">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              API requests are sent from your server. Avoid placing this key in frontend environment variables, workflow JSON, or public repositories. For restart-safe decryption, set a stable VAULT_MASTER_KEY in the server environment before saving credentials; otherwise the existing vault uses an in-memory fallback key.
+            </div>
+          </details>
         </section>
 
         <section className="rounded-2xl border border-slate-800 bg-[#111823] p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Activity className="h-4 w-4 text-emerald-400" /> Fallback route</div>
-              <p className="mt-1 text-xs text-slate-400">Models are attempted in this exact order.</p>
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Activity className="h-4 w-4 text-emerald-400" /> Backup model order</div>
+              <p className="mt-1 text-xs text-slate-400">Mini Agent tries these models in this order when one is unavailable.</p>
             </div>
             <button type="button" onClick={() => void saveRouting()} disabled={savingRoute || !primaryModel} className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-500/20 disabled:opacity-50">
-              {savingRoute ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save order
+              {savingRoute ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save backup order
             </button>
           </div>
           <div className="mt-4 space-y-2">
@@ -378,7 +382,7 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
                 <div key={id} className="flex items-center gap-2 rounded-lg border border-slate-700/70 bg-[#0b111b] px-3 py-2">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${index === 0 ? 'bg-blue-500/20 text-blue-200' : 'bg-slate-800 text-slate-400'}`}>{index + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-slate-200">{model?.name || id}</span>
-                  {index === 0 ? <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-300">Primary</span> : (
+                  {index === 0 ? <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-300">First choice</span> : (
                     <div className="flex gap-1">
                       <button type="button" onClick={() => moveFallback(id, -1)} disabled={index === 1} aria-label={`Move ${id} up`} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button>
                       <button type="button" onClick={() => moveFallback(id, 1)} disabled={index === orderedModels.length - 1} aria-label={`Move ${id} down`} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -388,20 +392,20 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
               );
             })}
             {orderedModels.length > 6 && <p className="px-2 pt-1 text-[11px] text-slate-500">+ {orderedModels.length - 6} more backups in the saved chain</p>}
-            {orderedModels.length === 0 && <p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-xs text-slate-500">Select models below to build your route.</p>}
+            {orderedModels.length === 0 && <p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-xs text-slate-500">Choose your first model and add optional backups below.</p>}
           </div>
-          <p className="mt-4 text-[11px] leading-5 text-slate-500">Provider failover is handled by OpenRouter; this ordered list adds model-level fallback when the selected model is unavailable or rate-limited.</p>
+          <p className="mt-4 text-[11px] leading-5 text-slate-500">OpenRouter also provides provider backups. This list controls which model Mini Agent tries first.</p>
         </section>
       </div>
 
       <section className="rounded-2xl border border-slate-800 bg-[#111823] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Cpu className="h-4 w-4 text-violet-400" /> Model library <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">20 LIVE MODELS</span></div>
-            <p className="mt-1 text-xs text-slate-400">Popular text models returned by the live OpenRouter catalogue. Pick one primary and activate any number of backups.</p>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Cpu className="h-4 w-4 text-violet-400" /> More AI models <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">20 LIVE MODELS</span></div>
+            <p className="mt-1 text-xs text-slate-400">Choose a first-choice model and any backups. Check the prices before using a model, because providers may charge for requests.</p>
           </div>
           <button type="button" onClick={() => { setRefreshing(true); void loadGateway(true); }} disabled={loadingModels || refreshing} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingModels || refreshing ? 'animate-spin' : ''}`} /> Refresh catalogue
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingModels || refreshing ? 'animate-spin' : ''}`} /> Refresh model list
           </button>
         </div>
         {loadingModels ? (
@@ -419,7 +423,7 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
                       <h3 className="truncate text-xs font-semibold text-slate-100" title={model.name}>{model.name}</h3>
                       <p className="mt-0.5 truncate font-mono text-[10px] text-slate-500" title={model.id}>{model.id}</p>
                     </div>
-                    {primary && <span className="rounded-md bg-blue-500/15 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wide text-blue-300">Primary</span>}
+                    {primary && <span className="rounded-md bg-blue-500/15 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wide text-blue-300">First choice</span>}
                     {active && !primary && <Check className="h-4 w-4 text-emerald-400" />}
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-slate-500">
@@ -427,12 +431,12 @@ export function AIGatewayView({ snapshot, onRefreshSnapshot }: AIGatewayViewProp
                     <span>{model.supportsTools ? 'Tool capable' : 'Text chat'}{model.supportsJson ? ' · JSON' : ''}</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 text-[10px]">
-                    <div className="rounded-md bg-black/20 px-2 py-1.5"><span className="block text-slate-500">Input / 1M</span><span className="text-slate-300">{formatPrice(model.promptPricePerMillion)}</span></div>
-                    <div className="rounded-md bg-black/20 px-2 py-1.5"><span className="block text-slate-500">Output / 1M</span><span className="text-slate-300">{formatPrice(model.completionPricePerMillion)}</span></div>
+                    <div className="rounded-md bg-black/20 px-2 py-1.5"><span className="block text-slate-500">Input / million tokens</span><span className="text-slate-300">{formatPrice(model.promptPricePerMillion)}</span></div>
+                    <div className="rounded-md bg-black/20 px-2 py-1.5"><span className="block text-slate-500">Output / million tokens</span><span className="text-slate-300">{formatPrice(model.completionPricePerMillion)}</span></div>
                   </div>
                   <div className="mt-3 flex gap-2">
-                    <button type="button" onClick={() => choosePrimary(model.id)} className={`flex-1 rounded-lg px-2 py-2 text-[10px] font-semibold ${primary ? 'bg-blue-500/15 text-blue-200' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{primary ? 'Primary model' : 'Make primary'}</button>
-                    {!primary && <button type="button" onClick={() => toggleFallback(model.id)} className={`rounded-lg border px-2.5 py-2 text-[10px] font-semibold ${active ? 'border-emerald-500/30 text-emerald-300' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>{active ? 'Backup on' : 'Add backup'}</button>}
+                    <button type="button" onClick={() => choosePrimary(model.id)} className={`flex-1 rounded-lg px-2 py-2 text-[10px] font-semibold ${primary ? 'bg-blue-500/15 text-blue-200' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{primary ? 'Primary model' : 'Use first'}</button>
+                    {!primary && <button type="button" onClick={() => toggleFallback(model.id)} className={`rounded-lg border px-2.5 py-2 text-[10px] font-semibold ${active ? 'border-emerald-500/30 text-emerald-300' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>{active ? 'Backup on' : 'Add as backup'}</button>}
                   </div>
                 </article>
               );
