@@ -279,6 +279,14 @@ export const WORKFLOW_NODE_CATALOG: NodeCatalogEntry[] = [
     n8nType: 'n8n-nodes-base.splitOut',
     defaultConfig: { fieldToSplitOut: 'items', includeOtherFields: true },
   },
+  {
+    kind: 'unsupported_node',
+    category: 'logic',
+    label: 'Unsupported n8n Node',
+    defaultSubtitle: 'Preserved for export · execution not available',
+    n8nType: 'n8n-nodes-base.noOp',
+    defaultConfig: { originalN8nType: '', originalTypeVersion: 1, originalParametersJson: '{}' },
+  },
 ];
 
 export function canConnectNodes(
@@ -420,6 +428,14 @@ export function validateWorkflowGraph(graph: WorkflowGraph): WorkflowValidationI
         issues.push({ severity: 'error', nodeId: node.id, title: 'Invalid HTTP method', message: `"${method}" is not supported by the HTTP Request node.` });
       }
     }
+    if (node.kind === 'unsupported_node') {
+      issues.push({
+        severity: 'error',
+        nodeId: node.id,
+        title: 'Unsupported n8n node',
+        message: `"${node.label}" uses "${String(node.config.originalN8nType || 'unknown')}", which Mini Agent cannot execute yet. Its type and parameters are preserved for export.`,
+      });
+    }
     if (node.kind === 'code_js' && !String(node.config.jsCode || '').trim()) {
       issues.push({ severity: 'warning', nodeId: node.id, title: 'Empty code node', message: 'The Code node has no JavaScript to execute.' });
     }
@@ -535,13 +551,26 @@ export function toN8nWorkflowJson(graph: WorkflowGraph): Record<string, unknown>
 
   const n8nNodes = graph.nodes.map((node) => {
     const catalog = WORKFLOW_NODE_CATALOG.find((c) => c.kind === node.kind);
+    let exportedParameters: unknown = node.config;
+    let exportedType = catalog?.n8nType ?? 'n8n-nodes-base.noOp';
+    let exportedTypeVersion = 1;
+    if (node.kind === 'unsupported_node') {
+      exportedType = String(node.config.originalN8nType || 'n8n-nodes-base.noOp');
+      exportedTypeVersion = Math.max(1, Number(node.config.originalTypeVersion || 1));
+      try {
+        const original = JSON.parse(String(node.config.originalParametersJson || '{}'));
+        if (original && typeof original === 'object' && !Array.isArray(original)) exportedParameters = original;
+      } catch {
+        exportedParameters = {};
+      }
+    }
     return {
       id: node.id,
       name: node.label,
-      type: catalog?.n8nType ?? 'n8n-nodes-base.noOp',
-      typeVersion: 1,
+      type: exportedType,
+      typeVersion: exportedTypeVersion,
       position: [Math.round(node.position.x), Math.round(node.position.y)],
-      parameters: node.config,
+      parameters: exportedParameters,
       ...(node.disabled ? { disabled: true } : {}),
       ...(node.notes ? { notes: node.notes } : {}),
       ...(exportNodeSettings(node.settings) ? { settings: exportNodeSettings(node.settings) } : {}),
@@ -669,6 +698,7 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
       name?: string;
       kind?: string;
       type?: string;
+      typeVersion?: number;
       disabled?: boolean;
       position?: [number, number] | { x: number; y: number };
       parameters?: Record<string, string | number | boolean>;
@@ -689,10 +719,12 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
   }
 
   const mappedNodes: WorkflowNodeData[] = obj.nodes.map((n, idx) => {
-    const catalog =
+    const matchedCatalog =
       WORKFLOW_NODE_CATALOG.find((c) => c.kind === n.kind) ??
-      WORKFLOW_NODE_CATALOG.find((c) => c.n8nType === n.type) ??
-      WORKFLOW_NODE_CATALOG.find((c) => c.kind === 'gemini_ai_agent')!;
+      WORKFLOW_NODE_CATALOG.find((c) => c.n8nType === n.type);
+    const isUnsupported = !matchedCatalog;
+    const catalog = matchedCatalog ??
+      WORKFLOW_NODE_CATALOG.find((c) => c.kind === 'unsupported_node')!;
 
     const pos = Array.isArray(n.position)
       ? { x: Number(n.position[0] ?? 80 + idx * 270), y: Number(n.position[1] ?? 180) }
@@ -703,7 +735,13 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
     const rawCfg = n.parameters ?? n.config ?? {};
     const config: Record<string, string | number | boolean> = {
       ...catalog.defaultConfig,
-      ...rawCfg,
+      ...(isUnsupported
+        ? {
+            originalN8nType: String(n.type || 'unknown'),
+            originalTypeVersion: Number(n.typeVersion || 1),
+            originalParametersJson: JSON.stringify(rawCfg),
+          }
+        : rawCfg),
     };
 
     return {
