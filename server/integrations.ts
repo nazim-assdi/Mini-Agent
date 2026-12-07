@@ -36,6 +36,7 @@ import {
   evaluateIfCondition,
   resolveExpressions,
   topologicalSortNodes,
+  validateWorkflowGraph,
 } from './workflowEngine.ts';
 
 function uid(prefix: string): string {
@@ -817,9 +818,19 @@ export async function executeWorkflowGraphRun(
   triggerSource: WorkflowExecutionRecord['triggerSource'] = 'manual',
   options: ExecuteGraphOptions = {}
 ): Promise<WorkflowGraph> {
+  const issues = validateWorkflowGraph(graph);
+  const blockingIssues = issues.filter((issue) => issue.severity === 'error');
+  if (blockingIssues.length > 0) {
+    throw new Error(
+      `Workflow preflight failed: ${blockingIssues.map((issue) => issue.message).join(' ')}`
+    );
+  }
   const { ordered, hasCycle } = topologicalSortNodes(graph.nodes, graph.edges);
   if (hasCycle) {
     throw new Error('Workflow contains a cycle. Remove circular wires before executing.');
+  }
+  for (const warning of issues.filter((issue) => issue.severity === 'warning')) {
+    appendAuditLog('warn', 'orchestrator', `Workflow preflight warning: ${warning.title}`, warning.message);
   }
 
   const runStartMs = Date.now();
