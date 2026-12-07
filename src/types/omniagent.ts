@@ -166,7 +166,21 @@ export type WorkflowNodeKind =
   | 'linkedin_easy_apply'
   | 'whatsapp_reply'
   | 'telegram_notify'
-  | 'http_request';
+  | 'http_request'
+  | 'filter_items'
+  | 'sort_items'
+  | 'limit_items'
+  | 'aggregate_items'
+  | 'split_out';
+
+export interface WorkflowNodeSettings {
+  retryOnFail?: boolean;
+  maxTries?: number;
+  waitBetweenTriesMs?: number;
+  onError?: 'stopWorkflow' | 'continue' | 'continueErrorOutput';
+  alwaysOutputData?: boolean;
+  executeOnce?: boolean;
+}
 
 export interface WorkflowNodeData {
   id: string;
@@ -178,6 +192,8 @@ export interface WorkflowNodeData {
   config: Record<string, string | number | boolean>;
   disabled?: boolean;
   pinnedOutput?: Record<string, unknown>;
+  notes?: string;
+  settings?: WorkflowNodeSettings;
 }
 
 export interface WorkflowEdge {
