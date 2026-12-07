@@ -14,16 +14,14 @@ import {
   GitBranch,
   GitMerge,
   Globe,
-  GripVertical,
   Loader2,
   Megaphone,
   Menu,
+  MoreHorizontal,
   MessageSquare,
   MousePointerClick,
   Pause,
   Pencil,
-  Pin,
-  PinOff,
   Play,
   Plus,
   Save,
@@ -215,16 +213,10 @@ export function WorkflowStudioView({
   const [canvasZoom, setCanvasZoom] = useState<number>(1);
   const [canvasPan, setCanvasPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  const [barPos, setBarPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [isDraggingBar, setIsDraggingBar] = useState(false);
-  const [barScrollX, setBarScrollX] = useState<number>(0);
   const [inspectorIoTab, setInspectorIoTab] = useState<'output' | 'input'>('output');
   const [aiModelOptions, setAiModelOptions] = useState<Array<{ id: string; name: string }>>([]);
 
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
-  const barHeaderRef = useRef<HTMLElement | null>(null);
-  const barViewportRef = useRef<HTMLDivElement | null>(null);
-  const barTrackRef = useRef<HTMLDivElement | null>(null);
   const canvasZoomRef = useRef(canvasZoom);
   const canvasPanRef = useRef(canvasPan);
   canvasZoomRef.current = canvasZoom;
@@ -246,20 +238,8 @@ export function WorkflowStudioView({
     moved: boolean;
   } | null>(null);
 
-  const barDragRef = useRef<{
-    startClientX: number;
-    startClientY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
 
-  const barTrackPanRef = useRef<{
-    startClientX: number;
-    origScrollX: number;
-    moved: boolean;
-  } | null>(null);
 
-  const suppressBarClickRef = useRef(false);
 
   const initialFitDoneRef = useRef(false);
 
@@ -389,98 +369,6 @@ export function WorkflowStudioView({
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
-
-  function clampBarScroll(nextX: number): number {
-    const vpW = barViewportRef.current?.clientWidth ?? 0;
-    const trackW = barTrackRef.current?.scrollWidth ?? 0;
-    const minScroll = Math.min(0, vpW - trackW);
-    return Math.round(Math.min(0, Math.max(minScroll, nextX)));
-  }
-
-  function clampBarPos(nextPos: { x: number; y: number }): { x: number; y: number } {
-    const rect = canvasViewportRef.current?.getBoundingClientRect();
-    const barW = barHeaderRef.current?.offsetWidth ?? 900;
-    const barH = barHeaderRef.current?.offsetHeight ?? 48;
-    const maxDx = rect ? Math.max(0, (rect.width - barW) / 2 - 12) : 120;
-    const maxDy = rect ? Math.max(0, rect.height - barH - 24) : 520;
-    return {
-      x: Math.round(Math.min(maxDx, Math.max(-maxDx, nextPos.x))),
-      y: Math.round(Math.min(maxDy, Math.max(0, nextPos.y))),
-    };
-  }
-
-  useEffect(() => {
-    const vp = barViewportRef.current;
-    if (!vp) return;
-
-    function handleBarWheel(e: WheelEvent) {
-      const vpW = barViewportRef.current?.clientWidth ?? 0;
-      const trackW = barTrackRef.current?.scrollWidth ?? 0;
-      if (trackW <= vpW) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      setBarScrollX((prev) => clampBarScroll(prev - delta));
-    }
-
-    function handleResize() {
-      setBarScrollX((prev) => clampBarScroll(prev));
-      setBarPos((prev) => clampBarPos(prev));
-    }
-
-    vp.addEventListener('wheel', handleBarWheel, { passive: false });
-    window.addEventListener('resize', handleResize);
-    return () => {
-      vp.removeEventListener('wheel', handleBarWheel);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, []);
-
-  useEffect(() => {
-    function onWinPointerMove(e: PointerEvent) {
-      const bd = barDragRef.current;
-      if (bd) {
-        const dx = e.clientX - bd.startClientX;
-        const dy = e.clientY - bd.startClientY;
-        setBarPos(clampBarPos({ x: bd.origX + dx, y: bd.origY + dy }));
-        return;
-      }
-
-      const tp = barTrackPanRef.current;
-      if (tp) {
-        const dx = e.clientX - tp.startClientX;
-        if (Math.abs(dx) > 5) {
-          tp.moved = true;
-          suppressBarClickRef.current = true;
-        }
-        if (tp.moved) {
-          setBarScrollX(clampBarScroll(tp.origScrollX + dx));
-        }
-      }
-    }
-
-    function onWinPointerUp() {
-      if (barDragRef.current) {
-        barDragRef.current = null;
-        setIsDraggingBar(false);
-      }
-      if (barTrackPanRef.current) {
-        barTrackPanRef.current = null;
-        setTimeout(() => {
-          suppressBarClickRef.current = false;
-        }, 0);
-      }
-    }
-
-    window.addEventListener('pointermove', onWinPointerMove);
-    window.addEventListener('pointerup', onWinPointerUp);
-    window.addEventListener('pointercancel', onWinPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', onWinPointerMove);
-      window.removeEventListener('pointerup', onWinPointerUp);
-      window.removeEventListener('pointercancel', onWinPointerUp);
-    };
   }, []);
 
   function fitWorkflowToView(targetGraph?: WorkflowGraph | null) {
@@ -1195,226 +1083,123 @@ export function WorkflowStudioView({
 
   return (
     <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0B0F17]">
-      {/* Floating Draggable Scrollbar-Free Top Bar */}
+      {/* Focused workflow toolbar */}
       <header
-        ref={barHeaderRef}
         data-testid="workflow-topbar"
-        onPointerDown={(e) => e.stopPropagation()}
-        style={{
-          transform: `translate(calc(-50% + ${barPos.x}px), ${barPos.y}px)`,
-        }}
-        className="absolute top-3 left-1/2 z-30 w-fit max-w-[calc(100%-24px)] h-12 px-2 bg-[#0E131D]/95 backdrop-blur border border-slate-700/80 rounded-xl shadow-2xl flex items-center gap-1.5 select-none touch-none"
+        onPointerDown={(event) => event.stopPropagation()}
+        className="absolute inset-x-0 top-0 z-30 border-b border-slate-800/80 bg-[#0E131D]/95 px-3 py-2 shadow-lg shadow-black/10 backdrop-blur-xl"
       >
-        <button
-          type="button"
-          data-testid="workflow-topbar-drag"
-          aria-label="Drag top bar"
-          title="Drag bar anywhere (double-click to reset)"
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            barDragRef.current = {
-              startClientX: e.clientX,
-              startClientY: e.clientY,
-              origX: barPos.x,
-              origY: barPos.y,
-            };
-            setIsDraggingBar(true);
-          }}
-          onDoubleClick={() => setBarPos({ x: 0, y: 0 })}
-          className={`p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800/70 shrink-0 ${
-            isDraggingBar ? 'cursor-grabbing text-blue-400' : 'cursor-grab'
-          }`}
-        >
-          <GripVertical className="w-4 h-4" />
-        </button>
-
-        {onOpenMobileMenu && (
-          <button
-            type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Open navigation menu"
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 shrink-0"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-        )}
-
-        <div
-          ref={barViewportRef}
-          data-testid="workflow-topbar-track"
-          className="flex-1 min-w-0 overflow-hidden cursor-grab active:cursor-grabbing"
-          onPointerDown={(e) => {
-            const target = e.target as HTMLElement;
-            if (target.tagName === 'SELECT' || target.tagName === 'OPTION') return;
-            barTrackPanRef.current = {
-              startClientX: e.clientX,
-              origScrollX: barScrollX,
-              moved: false,
-            };
-          }}
-          onClickCapture={(e) => {
-            if (suppressBarClickRef.current) {
-              e.preventDefault();
-              e.stopPropagation();
-            }
-          }}
-        >
-          <div
-            ref={barTrackRef}
-            style={{ transform: `translateX(${barScrollX}px)` }}
-            className="flex items-center gap-1.5 w-max pr-1 transition-transform duration-75 ease-out"
-          >
-            <label htmlFor="workflow-switcher" className="sr-only">
-              Select workflow
-            </label>
-            <select
-              id="workflow-switcher"
-              value={draftGraph?.id ?? ''}
-              onChange={(e) => selectWorkflow(e.target.value)}
-              className="rounded-lg bg-[#0B0F17] border border-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-blue-500 focus:outline-none max-w-[140px] sm:max-w-[185px]"
-            >
-              {graphs.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-
-            {draftGraph && (
+        <div className="mx-auto flex min-h-10 max-w-[1700px] items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {onOpenMobileMenu && (
               <button
                 type="button"
-                onClick={() => setDraftGraph({ ...draftGraph, active: !draftGraph.active })}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                  draftGraph.active
-                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-400'
-                    : 'bg-slate-800/70 border-slate-700 text-slate-400'
-                }`}
+                onClick={onOpenMobileMenu}
+                aria-label="Open navigation menu"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800/70 hover:text-slate-100 lg:hidden"
               >
-                {draftGraph.active ? 'Active' : 'Inactive'}
+                <Menu className="h-4 w-4" />
               </button>
             )}
+            <div className="flex min-w-0 items-center gap-2">
+              <label htmlFor="workflow-switcher" className="sr-only">Select workflow</label>
+              <select
+                id="workflow-switcher"
+                value={draftGraph?.id ?? ''}
+                onChange={(event) => selectWorkflow(event.target.value)}
+                className="max-w-[132px] rounded-lg border border-slate-700/80 bg-[#111823] px-2.5 py-2 text-xs font-semibold text-slate-100 outline-none transition focus:border-blue-500 sm:max-w-[220px] sm:px-3"
+              >
+                {graphs.map((graph) => (
+                  <option key={graph.id} value={graph.id}>{graph.name}</option>
+                ))}
+              </select>
+              {draftGraph && (
+                <button
+                  type="button"
+                  onClick={() => setDraftGraph({ ...draftGraph, active: !draftGraph.active })}
+                  title={draftGraph.active ? 'Deactivate workflow' : 'Activate workflow'}
+                  aria-label={draftGraph.active ? 'Deactivate workflow' : 'Activate workflow'}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold transition ${draftGraph.active
+                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                    : 'border-slate-700 bg-slate-800/70 text-slate-400'}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${draftGraph.active ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                  <span className="hidden sm:inline">{draftGraph.active ? 'Active' : 'Inactive'}</span>
+                </button>
+              )}
+            </div>
+          </div>
 
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => {
-                setPaletteOpen((v) => !v);
+                setPaletteOpen((value) => !value);
                 setAiPanelOpen(false);
                 setFlowMenuOpen(false);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                paletteOpen
-                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
-                  : 'bg-slate-800/80 hover:bg-slate-800 text-slate-200 border-slate-700/70'
-              }`}
+              aria-label="Add node"
+              title="Add a node"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition sm:px-3 ${paletteOpen
+                ? 'border-blue-500/40 bg-blue-500/15 text-blue-200'
+                : 'border-slate-700/80 bg-slate-800/60 text-slate-200 hover:bg-slate-800'}`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Node</span>
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Add node</span>
             </button>
-
             <button
               type="button"
               onClick={() => {
-                setAiPanelOpen((v) => !v);
+                setAiPanelOpen((value) => !value);
                 setPaletteOpen(false);
                 setFlowMenuOpen(false);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                aiPanelOpen
-                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
-                  : 'bg-slate-800/80 hover:bg-slate-800 text-slate-200 border-slate-700/70'
-              }`}
+              aria-label="Build workflow with AI"
+              title="Build workflow with AI"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition sm:px-3 ${aiPanelOpen
+                ? 'border-blue-500/40 bg-blue-500/15 text-blue-200'
+                : 'border-slate-700/80 bg-slate-800/60 text-slate-200 hover:bg-slate-800'}`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-              <span>AI Flow</span>
+              <Sparkles className="h-3.5 w-3.5 text-blue-400" />
+              <span className="hidden sm:inline">AI build</span>
             </button>
-
-            <span className="h-4 w-px bg-slate-800 shrink-0" aria-hidden="true" />
-
             <button
               type="button"
               onClick={() => {
-                if (!draftGraph) return;
-                setValidationIssues(validateWorkflowGraph(draftGraph));
-                setValidationModalOpen(true);
-              }}
-              disabled={!draftGraph}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap disabled:opacity-50"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Validate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setFlowMenuOpen((v) => !v);
+                setFlowMenuOpen((value) => !value);
                 setPaletteOpen(false);
                 setAiPanelOpen(false);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
+              aria-haspopup="menu"
+              aria-expanded={flowMenuOpen}
+              aria-label="More workflow actions"
+              title="More workflow actions"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${flowMenuOpen
+                ? 'border-slate-600 bg-slate-700/70 text-white'
+                : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800'}`}
             >
-              <span>Flows</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <MoreHorizontal className="h-4 w-4" />
+              <span className="hidden sm:inline">More</span>
             </button>
-
-            <button
-              type="button"
-              onClick={handleAutoLayout}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
-            >
-              Auto Layout
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setCommandPaletteOpen(true);
-                setCommandSearch('');
-              }}
-              title="Command palette (Ctrl/⌘ K)"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Quick Actions</span>
-              <kbd className="rounded bg-slate-900 px-1 py-0.5 text-[9px] text-slate-500">Ctrl K</kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Import</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setExportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export</span>
-            </button>
-
+            <span className="mx-0.5 hidden h-6 w-px bg-slate-800 sm:block" aria-hidden="true" />
             <button
               type="button"
               disabled={saving || !draftGraph}
               onClick={handleSaveGraph}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-50 whitespace-nowrap"
+              title="Save workflow"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
             >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              <span>Save</span>
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Save</span>
             </button>
-
             <button
               type="button"
               disabled={executing || !draftGraph}
               onClick={() => handleExecuteWorkflow('manual')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
             >
-              {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              <span>Execute</span>
+              {executing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+              <span>Run</span>
             </button>
           </div>
         </div>
@@ -1628,60 +1413,47 @@ export function WorkflowStudioView({
           </div>
         )}
 
-        {/* Floating Flow Actions Popover */}
+        {/* Secondary actions stay out of the primary toolbar */}
         {flowMenuOpen && draftGraph && (
           <div
             role="menu"
-            aria-label="Workflow management actions"
-            className="absolute top-[70px] right-3 sm:right-64 z-30 w-48 bg-[#121823]/95 backdrop-blur border border-slate-700/80 rounded-xl shadow-2xl p-1.5 space-y-0.5 text-xs"
+            aria-label="More workflow actions"
+            className="absolute right-3 top-[62px] z-30 max-h-[min(75vh,620px)] w-64 overflow-y-auto rounded-xl border border-slate-700/90 bg-[#121823]/98 p-2 text-xs shadow-2xl shadow-black/40 backdrop-blur-xl"
           >
-            <button
-              type="button"
-              onClick={handleCreateBlankWorkflow}
-              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
-            >
-              <Plus className="w-3.5 h-3.5 text-blue-400" />
-              <span>New Blank Flow</span>
+            <p className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Canvas</p>
+            <button type="button" onClick={() => { setValidationIssues(validateWorkflowGraph(draftGraph)); setValidationModalOpen(true); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Validate workflow
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRenameDraft(draftGraph.name);
-                setRenameModalOpen(true);
-                setFlowMenuOpen(false);
-              }}
-              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
-            >
-              <Pencil className="w-3.5 h-3.5 text-slate-400" />
-              <span>Rename Flow</span>
+            <button type="button" onClick={() => { handleAutoLayout(); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <GitMerge className="h-3.5 w-3.5 text-slate-400" /> Auto arrange nodes
             </button>
-            <button
-              type="button"
-              onClick={handleDuplicateWorkflow}
-              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
-            >
-              <Copy className="w-3.5 h-3.5 text-slate-400" />
-              <span>Duplicate Flow</span>
+            <button type="button" onClick={() => { setCommandPaletteOpen(true); setCommandSearch(''); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" /> Quick actions <kbd className="ml-auto rounded border border-slate-700 px-1 py-0.5 text-[9px] text-slate-500">Ctrl K</kbd>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFlowMenuOpen(false);
-                void handleOpenVersionHistory();
-              }}
-              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80"
-            >
-              <Clock className="w-3.5 h-3.5 text-blue-400" />
-              <span>Version History</span>
+            <div className="my-2 border-t border-slate-800" />
+            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Import & export</p>
+            <button type="button" onClick={() => { setImportModalOpen(true); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Upload className="h-3.5 w-3.5 text-slate-400" /> Import n8n workflow
             </button>
-            <button
-              type="button"
-              disabled={graphs.length <= 1}
-              onClick={handleDeleteWorkflow}
-              className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-400 hover:bg-rose-950/40 disabled:opacity-40"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Flow</span>
+            <button type="button" onClick={() => { setExportModalOpen(true); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Download className="h-3.5 w-3.5 text-slate-400" /> Export workflow JSON
+            </button>
+            <div className="my-2 border-t border-slate-800" />
+            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workflow</p>
+            <button type="button" onClick={handleCreateBlankWorkflow} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Plus className="h-3.5 w-3.5 text-blue-400" /> New blank workflow
+            </button>
+            <button type="button" onClick={() => { setRenameDraft(draftGraph.name); setRenameModalOpen(true); setFlowMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Pencil className="h-3.5 w-3.5 text-slate-400" /> Rename workflow
+            </button>
+            <button type="button" onClick={handleDuplicateWorkflow} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Copy className="h-3.5 w-3.5 text-slate-400" /> Duplicate workflow
+            </button>
+            <button type="button" onClick={() => { setFlowMenuOpen(false); void handleOpenVersionHistory(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-200 transition hover:bg-slate-800/80">
+              <Clock className="h-3.5 w-3.5 text-blue-400" /> Version history
+            </button>
+            <button type="button" disabled={graphs.length <= 1} onClick={handleDeleteWorkflow} className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-rose-400 transition hover:bg-rose-950/40 disabled:cursor-not-allowed disabled:opacity-40">
+              <Trash2 className="h-3.5 w-3.5" /> Delete workflow
             </button>
           </div>
         )}
@@ -2147,7 +1919,7 @@ export function WorkflowStudioView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   disabled={executingNodeId === selectedNode.id || executing}
@@ -2173,32 +1945,7 @@ export function WorkflowStudioView({
                   <Pause className="w-3 h-3" />
                   <span>{selectedNode.disabled ? 'Enable' : 'Disable'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedNode.pinnedOutput) {
-                      updateSelectedNode({ pinnedOutput: undefined });
-                    } else {
-                      const dataToPin =
-                        selectedNodeResult?.output && Object.keys(selectedNodeResult.output).length > 0
-                          ? selectedNodeResult.output
-                          : { query: 'Pinned test payload', category: 'Hot Lead' };
-                      updateSelectedNode({ pinnedOutput: dataToPin });
-                    }
-                  }}
-                  className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
-                    selectedNode.pinnedOutput
-                      ? 'bg-blue-950/50 border-blue-500/40 text-blue-300'
-                      : 'bg-[#0B0F17] border-slate-800 text-slate-300 hover:border-slate-700'
-                  }`}
-                >
-                  {selectedNode.pinnedOutput ? (
-                    <PinOff className="w-3 h-3" />
-                  ) : (
-                    <Pin className="w-3 h-3" />
-                  )}
-                  <span>{selectedNode.pinnedOutput ? 'Unpin' : 'Pin Data'}</span>
-                </button>
+
               </div>
             </div>
 
@@ -2288,18 +2035,23 @@ export function WorkflowStudioView({
                 />
               </div>
 
-              <div>
-                <label htmlFor="node-subtitle-input" className="block text-xs text-slate-400 mb-1">
-                  Subtitle
-                </label>
-                <input
-                  id="node-subtitle-input"
-                  type="text"
-                  value={selectedNode.subtitle}
-                  onChange={(e) => updateSelectedNode({ subtitle: e.target.value })}
-                  className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
+              <details className="rounded-lg border border-slate-800 bg-[#0B0F17]/60 px-3 py-2">
+                <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-400">Display options</summary>
+                <div className="pt-3">
+                <div>
+                  <label htmlFor="node-subtitle-input" className="block text-xs text-slate-400 mb-1">
+                    Subtitle
+                  </label>
+                  <input
+                    id="node-subtitle-input"
+                    type="text"
+                    value={selectedNode.subtitle}
+                    onChange={(e) => updateSelectedNode({ subtitle: e.target.value })}
+                    className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                </div>
+              </details>
 
               {selectedNode.kind === 'gemini_ai_agent' && (
                 <div>
@@ -2519,8 +2271,9 @@ export function WorkflowStudioView({
               </div>
             )}
 
-            <div className="pt-3 border-t border-slate-800/80 space-y-2">
-              <p className="text-xs font-medium text-slate-300">Connections</p>
+            <details className="border-t border-slate-800/80 pt-3">
+              <summary className="cursor-pointer list-none text-xs font-semibold text-slate-300">Connections <span className="ml-1 text-[10px] font-normal text-slate-500">({(draftGraph?.edges ?? []).filter((edge) => edge.source === selectedNode.id || edge.target === selectedNode.id).length})</span></summary>
+              <div className="pt-2 space-y-2">
               {(draftGraph?.edges ?? []).filter(
                 (e) => e.source === selectedNode.id || e.target === selectedNode.id
               ).length === 0 ? (
@@ -2562,10 +2315,13 @@ export function WorkflowStudioView({
                     })}
                 </div>
               )}
-            </div>
+              </div>
+            </details>
 
             {selectedNodeResult && (
-              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+              <details className="border-t border-slate-800/80 pt-3" open={selectedNodeResult.status === 'error'}>
+                <summary className="cursor-pointer list-none text-xs font-semibold text-slate-300">Execution data <span className="ml-1 text-[10px] font-normal text-slate-500">({selectedNodeResult.status})</span></summary>
+                <div className="pt-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-slate-300">Last Node Data</p>
                   <div className="inline-flex rounded bg-[#0B0F17] border border-slate-800 p-0.5 text-[11px]">
@@ -2607,7 +2363,8 @@ export function WorkflowStudioView({
                     2
                   )}
                 </pre>
-              </div>
+                </div>
+              </details>
             )}
           </aside>
         )}
