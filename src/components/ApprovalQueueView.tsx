@@ -39,10 +39,10 @@ export function ApprovalQueueView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-100">
-            Human-in-the-Loop Approval Queue
+            Actions waiting for your approval
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            High-risk actions pause here and sync with Telegram Bot inline buttons before final execution.
+            Review each action before it runs. Approve only when the details look right.
           </p>
         </div>
 
@@ -80,7 +80,7 @@ export function ApprovalQueueView({
             No {filter === 'all' ? '' : filter} approval items
           </p>
           <p className="text-xs text-slate-500">
-            High-risk ad campaigns, Easy Apply batches, and bulk broadcasts will appear here when triggered.
+            When an action needs your approval, it will appear here.
           </p>
         </div>
       ) : (
@@ -113,17 +113,20 @@ export function ApprovalQueueView({
                   <StatusIndicator status={item.status} />
                 </div>
 
-                <pre className="bg-[#0B0F17] rounded-lg p-3.5 text-xs font-mono text-slate-300 overflow-x-auto">
-                  {JSON.stringify(item.payload, null, 2)}
-                </pre>
+                <details className="rounded-lg border border-slate-800 bg-[#0B0F17]/50 px-3 py-2">
+                  <summary className="cursor-pointer text-[11px] font-medium text-slate-400">Technical details (optional)</summary>
+                  <pre className="mt-2 overflow-x-auto rounded-lg bg-[#0B0F17] p-3 text-xs font-mono text-slate-300">
+                    {JSON.stringify(item.payload, null, 2)}
+                  </pre>
+                </details>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <Send className="w-3.5 h-3.5" />
                     <span>
                       {item.telegramNotified
-                        ? 'Telegram inline prompt dispatched'
-                        : 'Dashboard HITL queue active'}
+                        ? 'Approval request sent to Telegram'
+                        : 'Waiting for your review here'}
                     </span>
                   </div>
 
@@ -149,7 +152,7 @@ export function ApprovalQueueView({
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
-                        <span>Approve & Execute</span>
+                        <span>Approve and continue</span>
                       </button>
                     </div>
                   ) : (
