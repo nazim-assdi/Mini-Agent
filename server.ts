@@ -12,6 +12,8 @@ import {
   getAiGatewayModelPriority,
   getGuardrailConfig,
   getWorkflowGraphById,
+  getWorkflowVersionHistory,
+  getWorkflowVersionSnapshot,
   saveVaultField,
   saveAiGatewayModelPriority,
   saveWorkflowGraph,
@@ -695,6 +697,48 @@ app.delete('/api/workflow-graphs/:id', (req, res) => {
     res.json({ snapshot: getDashboardSnapshot() });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Delete failed.' });
+  }
+});
+
+app.get('/api/workflow-graphs/:id/versions', (req, res) => {
+  try {
+    if (!getWorkflowGraphById(req.params.id)) {
+      res.status(404).json({ error: 'Workflow graph not found.' });
+      return;
+    }
+    res.json({ versions: getWorkflowVersionHistory(req.params.id) });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Could not load workflow versions.' });
+  }
+});
+
+app.post('/api/workflow-graphs/:id/versions/:version/restore', (req, res) => {
+  try {
+    const current = getWorkflowGraphById(req.params.id);
+    if (!current) {
+      res.status(404).json({ error: 'Workflow graph not found.' });
+      return;
+    }
+    const version = Number(req.params.version);
+    if (!Number.isInteger(version) || version < 1) {
+      res.status(400).json({ error: 'A valid workflow version number is required.' });
+      return;
+    }
+    const restored = getWorkflowVersionSnapshot(req.params.id, version);
+    if (!restored) {
+      res.status(404).json({ error: 'Workflow version not found. It may have been pruned from history.' });
+      return;
+    }
+    const saved = saveWorkflowGraph({
+      ...current,
+      ...restored,
+      lastExecution: current.lastExecution,
+      updatedAt: new Date().toISOString(),
+    });
+    appendAuditLog('info', 'orchestrator', 'Workflow version restored', `${saved.name} · restored version ${version}`);
+    res.json({ workflowGraph: saved, snapshot: getDashboardSnapshot(), restoredVersion: version });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Workflow restore failed.' });
   }
 });
 
