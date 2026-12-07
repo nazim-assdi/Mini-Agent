@@ -133,6 +133,16 @@ function getNodeIcon(kind: WorkflowNodeKind) {
       return <Briefcase className="w-4 h-4 text-sky-400" />;
     case 'http_request':
       return <Globe className="w-4 h-4 text-slate-300" />;
+    case 'filter_items':
+      return <SlidersHorizontal className="w-4 h-4 text-emerald-400" />;
+    case 'sort_items':
+      return <Shuffle className="w-4 h-4 text-emerald-400" />;
+    case 'limit_items':
+      return <Tags className="w-4 h-4 text-emerald-400" />;
+    case 'aggregate_items':
+      return <Database className="w-4 h-4 text-emerald-400" />;
+    case 'split_out':
+      return <GitBranch className="w-4 h-4 text-emerald-400" />;
   }
 }
 
