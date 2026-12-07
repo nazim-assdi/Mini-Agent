@@ -2490,16 +2490,12 @@ export function WorkflowStudioView({
                   >
                     <option value="stopWorkflow">Stop workflow</option>
                     <option value="continue">Continue with previous input</option>
-                    <option value="continueErrorOutput">Continue with error details</option>
+                    <option value="continueErrorOutput">Continue and include error details</option>
                   </select>
-                  <p className="text-[10px] leading-4 text-slate-500">Error details are included in downstream data for continued runs.</p>
+                  <p className="text-[10px] leading-4 text-slate-500">Continue keeps the workflow moving; the error-output option also adds structured error details to downstream data.</p>
                   <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
                     <span>Always output data</span>
                     <input type="checkbox" checked={Boolean(selectedNode.settings?.alwaysOutputData)} onChange={(event) => updateSelectedNodeSettings({ alwaysOutputData: event.target.checked })} className="h-4 w-4 accent-blue-500"/>
-                  </label>
-                  <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
-                    <span>Execute once</span>
-                    <input type="checkbox" checked={Boolean(selectedNode.settings?.executeOnce)} onChange={(event) => updateSelectedNodeSettings({ executeOnce: event.target.checked })} className="h-4 w-4 accent-blue-500"/>
                   </label>
                 </div>
               </div>
