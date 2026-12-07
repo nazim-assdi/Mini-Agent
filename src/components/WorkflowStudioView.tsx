@@ -22,6 +22,8 @@ import {
   MousePointerClick,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Plus,
   Save,
@@ -1963,6 +1965,38 @@ export function WorkflowStudioView({
                 </p>
                 <p className="text-[10px] text-slate-500">Original node parameters are retained in this workflow.</p>
               </div>
+            )}
+
+            {selectedNode.kind !== 'unsupported_node' && (
+              <details className="rounded-lg border border-slate-800 bg-[#0B0F17]/60 px-3 py-2">
+                <summary className="cursor-pointer list-none text-[11px] font-semibold text-slate-300">Test data</summary>
+                <div className="mt-2 space-y-2">
+                  <p className="text-[10px] leading-4 text-slate-500">
+                    Pin the latest successful output so this node can be tested without repeating earlier steps.
+                  </p>
+                  {selectedNode.pinnedOutput ? (
+                    <button
+                      type="button"
+                      onClick={() => updateSelectedNode({ pinnedOutput: undefined })}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[11px] font-medium text-blue-200 transition hover:bg-blue-500/15"
+                    >
+                      <PinOff className="h-3.5 w-3.5" /> Unpin test data
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={selectedNodeResult?.status !== 'success' || !selectedNodeResult.output || Object.keys(selectedNodeResult.output).length === 0}
+                      onClick={() => {
+                        const output = selectedNodeResult?.output;
+                        if (output && Object.keys(output).length > 0) updateSelectedNode({ pinnedOutput: output });
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Pin className="h-3.5 w-3.5" /> Pin latest output
+                    </button>
+                  )}
+                </div>
+              </details>
             )}
 
             {selectedNode.kind === 'webhook_trigger' && (
