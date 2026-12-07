@@ -158,7 +158,7 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               <option value="All">Any status</option>
               <option value="Applied">Applied</option>
               <option value="Interview">Interview</option>
-              <option value="Awaiting Approval">Awaiting Approval</option>
+              <option value="Awaiting Approval">Needs your review</option>
               <option value="Skipped">Skipped</option>
             </select>
           )}
@@ -290,7 +290,9 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
-              {filteredJobs.map((job) => (
+              {filteredJobs.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-slate-500">{q ? 'No jobs match your search.' : 'Your job search activity will appear here.'}</td></tr>
+              ) : filteredJobs.map((job) => (
                 <tr key={job.id} className="hover:bg-slate-800/25">
                   <td className="py-3 px-4">
                     <p className="font-medium text-slate-100">{job.company}</p>
@@ -345,7 +347,9 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
-              {filteredCampaigns.map((cmp) => (
+              {filteredCampaigns.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-xs text-slate-500">{q ? 'No campaigns match your search.' : 'Your ad campaigns will appear here when created.'}</td></tr>
+              ) : filteredCampaigns.map((cmp) => (
                 <tr key={cmp.id} className="hover:bg-slate-800/25">
                   <td className="py-3 px-4">
                     <p className="font-medium text-slate-100">{cmp.name}</p>
@@ -381,7 +385,12 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
 
       {tab === 'whatsapp' && (
         <div className="space-y-3">
-          {filteredThreads.map((thread) => (
+          {filteredThreads.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-700 bg-[#121823]/60 px-5 py-10 text-center">
+              <p className="text-sm font-medium text-slate-200">No messages to show yet</p>
+              <p className="mt-1 text-xs text-slate-500">WhatsApp conversations will appear here when Mini Agent receives them.</p>
+            </div>
+          ) : filteredThreads.map((thread) => (
             <div
               key={thread.id}
               className="bg-[#121823] border border-slate-800/80 rounded-xl p-4 space-y-3"
@@ -428,7 +437,9 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
-              {filteredLogs.map((log) => (
+              {filteredLogs.length === 0 ? (
+                <tr><td colSpan={4} className="px-4 py-10 text-center text-xs text-slate-500">{q ? 'No activity matches your search.' : 'Activity will appear here as Mini Agent works.'}</td></tr>
+              ) : filteredLogs.map((log) => (
                 <tr key={log.id} className="hover:bg-slate-800/25">
                   <td className="py-2.5 px-4 font-mono tabular-nums text-slate-400 whitespace-nowrap">
                     {formatShortTime(log.createdAt)}
