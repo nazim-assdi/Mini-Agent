@@ -122,11 +122,11 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
         <div className="flex items-center gap-1 p-1 bg-[#121823] border border-slate-800 rounded-lg overflow-x-auto">
           {(
             [
-              { id: 'knowledge', label: `RAG Knowledge (${snapshot.knowledgeDocs.length})` },
-              { id: 'jobs', label: `Job Applications (${snapshot.jobs.length})` },
-              { id: 'ads', label: `Meta Ad Spend (${snapshot.campaigns.length})` },
-              { id: 'whatsapp', label: `WhatsApp CRM (${snapshot.whatsappThreads.length})` },
-              { id: 'logs', label: `Audit Logs (${snapshot.auditLogs.length})` },
+              { id: 'knowledge', label: `Saved information (${snapshot.knowledgeDocs.length})` },
+              { id: 'jobs', label: `Job search (${snapshot.jobs.length})` },
+              { id: 'ads', label: `Ad campaigns (${snapshot.campaigns.length})` },
+              { id: 'whatsapp', label: `Messages (${snapshot.whatsappThreads.length})` },
+              { id: 'logs', label: `Activity (${snapshot.auditLogs.length})` },
             ] as const
           ).map((item) => (
             <button
@@ -155,7 +155,7 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               aria-label="Filter jobs by status"
               className="rounded-lg bg-[#121823] border border-slate-800 px-3 py-1.5 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
             >
-              <option value="All">All Statuses</option>
+              <option value="All">Any status</option>
               <option value="Applied">Applied</option>
               <option value="Interview">Interview</option>
               <option value="Awaiting Approval">Awaiting Approval</option>
@@ -168,8 +168,8 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search records..."
-              aria-label="Search tracker records"
+              placeholder="Search by name or keyword..."
+              aria-label="Search information and activity"
               className="pl-8 pr-3 py-1.5 rounded-lg bg-[#121823] border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none w-52"
             />
           </div>
@@ -191,22 +191,22 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-blue-400" />
               <h2 className="font-display text-sm font-semibold text-slate-100">
-                Add RAG Knowledge Doc
+                Add information for Mini Agent
               </h2>
             </div>
             <p className="text-xs text-slate-400">
-              Indexed automatically for FAQ Vector / RAG workflow nodes and WhatsApp Business auto-replies.
+              Mini Agent can use these notes to answer questions and prepare helpful replies. Add prices, policies, FAQs, or other information you want it to remember.
             </p>
             <div>
               <label htmlFor="kb-title" className="block text-xs text-slate-400 mb-1">
-                Document Title
+                Name
               </label>
               <input
                 id="kb-title"
                 type="text"
                 value={docTitle}
                 onChange={(e) => setDocTitle(e.target.value)}
-                placeholder="e.g. Agency Pricing & SLA 2026"
+                placeholder="e.g. Prices, opening hours, or refund policy"
                 className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
               />
             </div>
@@ -225,14 +225,14 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
             </div>
             <div>
               <label htmlFor="kb-content" className="block text-xs text-slate-400 mb-1">
-                Knowledge Content
+                Information
               </label>
               <textarea
                 id="kb-content"
                 rows={4}
                 value={docContent}
                 onChange={(e) => setDocContent(e.target.value)}
-                placeholder="Paste pricing tiers, booking rules, refund policy, or product specs..."
+                placeholder="Write or paste the information Mini Agent should use..."
                 className="w-full rounded-lg bg-[#0B0F17] border border-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none resize-none"
               />
             </div>
@@ -242,12 +242,18 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{addingDoc ? 'Indexing...' : 'Index Knowledge Doc'}</span>
+              <span>{addingDoc ? 'Saving...' : 'Save information'}</span>
             </button>
           </form>
 
           <div className="lg:col-span-8 space-y-3">
-            {filteredDocs.map((doc) => (
+            {filteredDocs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-700 bg-[#121823]/60 px-5 py-10 text-center">
+                <BookOpen className="mx-auto h-6 w-6 text-slate-500" />
+                <p className="mt-2 text-sm font-medium text-slate-200">No saved information yet</p>
+                <p className="mt-1 text-xs text-slate-500">Add a few notes on the left. Mini Agent can use them when answering questions.</p>
+              </div>
+            ) : filteredDocs.map((doc) => (
               <div
                 key={doc.id}
                 className="bg-[#121823] border border-slate-800/80 rounded-xl p-4 space-y-2"
@@ -255,9 +261,9 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <h3 className="text-sm font-medium text-slate-100 truncate">{doc.title}</h3>
-                    <span className="text-[11px] font-mono text-blue-400">{doc.category}</span>
+                    <span className="text-[11px] text-blue-400">{doc.category}</span>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                  <span className="text-[11px] tabular-nums text-slate-500">
                     {formatShortTime(doc.uploadedAt)}
                   </span>
                 </div>
@@ -276,11 +282,11 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 <th className="py-3 px-4">Company & Role</th>
-                <th className="py-3 px-4">Resume</th>
-                <th className="py-3 px-4 text-right">Match</th>
+                <th className="py-3 px-4">CV used</th>
+                <th className="py-3 px-4 text-right">Profile match</th>
                 <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Applied</th>
-                <th className="py-3 px-4 text-right">Update</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4 text-right">Change status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -332,10 +338,10 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
               <tr className="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 <th className="py-3 px-4">Campaign</th>
                 <th className="py-3 px-4">Objective</th>
-                <th className="py-3 px-4 text-right">Daily Cap</th>
-                <th className="py-3 px-4 text-right">Spent Today</th>
+                <th className="py-3 px-4 text-right">Daily budget</th>
+                <th className="py-3 px-4 text-right">Spent today</th>
                 <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Control</th>
+                <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -386,7 +392,7 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
                     {thread.contactName}{' '}
                     <span className="font-mono text-xs text-slate-400">· {thread.phoneNumber}</span>
                   </p>
-                  <p className="text-xs text-slate-400 mt-0.5">Intent: {thread.intent}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Message topic: {thread.intent}</p>
                 </div>
                 <StatusIndicator status={thread.leadStatus} />
               </div>
@@ -394,12 +400,12 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
                 {thread.messages.map((m, idx) => (
                   <div key={idx} className="text-xs space-y-0.5">
                     <span className="font-semibold text-slate-300">
-                      {m.sender === 'client' ? thread.contactName : 'OmniAgent RAG'}:{' '}
+                      {m.sender === 'client' ? thread.contactName : 'Mini Agent'}:{' '}
                     </span>
                     <span className="text-slate-300">{m.text}</span>
                     {m.ragSource && (
                       <span className="block text-[11px] text-slate-500">
-                        Source: {m.ragSource}
+                        Saved information: {m.ragSource}
                       </span>
                     )}
                   </div>
@@ -416,9 +422,9 @@ export function TrackersView({ snapshot, onRefreshSnapshot }: TrackersViewProps)
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 <th className="py-3 px-4">Time</th>
-                <th className="py-3 px-4">Module</th>
+                <th className="py-3 px-4">Service</th>
                 <th className="py-3 px-4">Event</th>
-                <th className="py-3 px-4">Details</th>
+                <th className="py-3 px-4">What happened</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
