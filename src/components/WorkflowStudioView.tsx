@@ -63,6 +63,7 @@ interface WorkflowStudioViewProps {
   onNavigate: (tab: NavTab) => void;
   onOpenMobileMenu?: () => void;
   requestedWorkflowId?: string | null;
+  requestedNodeId?: string | null;
   onClearRequestedWorkflow?: () => void;
 }
 
@@ -165,6 +166,7 @@ export function WorkflowStudioView({
   onNavigate,
   onOpenMobileMenu,
   requestedWorkflowId,
+  requestedNodeId,
   onClearRequestedWorkflow,
 }: WorkflowStudioViewProps) {
   const graphs = snapshot.workflowGraphs ?? [];
@@ -278,8 +280,9 @@ export function WorkflowStudioView({
       if (target) {
         setActiveGraphId(target.id);
         setDraftGraph(target);
-        setSelectedNodeId(null);
+        setSelectedNodeId(requestedNodeId && target.nodes.some((node) => node.id === requestedNodeId) ? requestedNodeId : null);
         setSelectedEdgeId(null);
+        setInspectorTab('parameters');
         fitWorkflowToView(target);
       }
       onClearRequestedWorkflow?.();
