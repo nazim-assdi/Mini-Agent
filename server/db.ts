@@ -855,6 +855,45 @@ function migrateExistingAiNodeLabels() {
 
 migrateExistingAiNodeLabels();
 
+function seedInitialWorkflowVersions() {
+  const rows = db.prepare(`
+    SELECT id, name, description, active, nodes_json, edges_json, updated_at
+    FROM workflow_graphs
+  `).all() as Array<{
+    id: string;
+    name: string;
+    description: string;
+    active: number;
+    nodes_json: string;
+    edges_json: string;
+    updated_at: string;
+  }>;
+  const hasVersion = db.prepare(
+    'SELECT 1 as found FROM workflow_versions WHERE workflow_id = ? LIMIT 1'
+  );
+  const insertVersion = db.prepare(`
+    INSERT OR IGNORE INTO workflow_versions (workflow_id, version_number, graph_json, created_at)
+    VALUES (?, 1, ?, ?)
+  `);
+  for (const row of rows) {
+    if (hasVersion.get(row.id)) continue;
+    try {
+      const snapshot = {
+        name: row.name,
+        description: row.description,
+        active: Boolean(row.active),
+        nodes: JSON.parse(row.nodes_json),
+        edges: JSON.parse(row.edges_json),
+      };
+      insertVersion.run(row.id, JSON.stringify(snapshot), row.updated_at || new Date().toISOString());
+    } catch {
+      // Keep malformed legacy rows intact; they can be repaired in the workflow editor.
+    }
+  }
+}
+
+seedInitialWorkflowVersions();
+
 export interface WorkflowVersionRecord {
   version: number;
   createdAt: string;
