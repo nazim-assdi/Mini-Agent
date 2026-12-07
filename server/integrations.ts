@@ -1548,37 +1548,79 @@ export async function executeWorkflowGraphRun(
           throw new Error(urlCheck.error || 'Invalid HTTP Request URL.');
         }
         const method = String(cfg.method || 'POST').toUpperCase();
-        const bodyResolved = resolveExpressions(
-          String(cfg.bodyJson || '{}'),
-          nodeInput,
-          nodeOutputsByName
-        );
+        const bodyResolved = resolveExpressions(String(cfg.bodyJson || '{}'), nodeInput, nodeOutputsByName);
+        const queryResolved = resolveExpressions(String(cfg.queryJson || '{}'), nodeInput, nodeOutputsByName);
+        const headersResolved = resolveExpressions(String(cfg.headersJson || '{"Content-Type":"application/json"}'), nodeInput, nodeOutputsByName);
         const executeLive = cfg.executeLive === true || cfg.executeLive === 'true';
+        let queryParams: Record<string, unknown> = {};
+        let customHeaders: Record<string, string> = {};
+        try {
+          const parsed = JSON.parse(queryResolved || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) queryParams = parsed as Record<string, unknown>;
+        } catch {
+          throw new Error('HTTP Request query parameters must be valid JSON.');
+        }
+        try {
+          const parsed = JSON.parse(headersResolved || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+              const headerName = key.trim();
+              if (!headerName || /^(host|content-length|connection|transfer-encoding)$/i.test(headerName)) continue;
+              if (value !== undefined && value !== null) customHeaders[headerName] = String(value);
+            }
+          }
+        } catch {
+          throw new Error('HTTP Request headers must be valid JSON.');
+        }
+        const target = new URL(urlCheck.normalizedUrl!);
+        for (const [key, value] of Object.entries(queryParams)) {
+          if (Array.isArray(value)) {
+            for (const entry of value) target.searchParams.append(key, String(entry));
+          } else if (value !== undefined && value !== null) {
+            target.searchParams.set(key, String(value));
+          }
+        }
+        const finalUrlCheck = validateExternalHttpUrl(target.toString());
+        if (!finalUrlCheck.valid) throw new Error(finalUrlCheck.error || 'Invalid HTTP Request target URL.');
+        const timeoutMs = Math.min(60000, Math.max(1000, Number(cfg.timeoutMs || 15000)));
+        const failOnStatus = cfg.failOnStatus !== false && cfg.failOnStatus !== 'false';
+        const safeHeaderPreview = Object.fromEntries(Object.entries(customHeaders).map(([key, value]) => [
+          key,
+          /authorization|api[-_]?key|token|cookie/i.test(key) ? '••••••••' : value,
+        ]));
 
         if (executeLive) {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 8000);
+          const timer = setTimeout(() => controller.abort(), timeoutMs);
           try {
-            const resp = await fetch(urlCheck.normalizedUrl!, {
+            const resp = await fetch(finalUrlCheck.normalizedUrl!, {
               method,
-              headers: { 'Content-Type': 'application/json' },
+              headers: customHeaders,
               body: method !== 'GET' && method !== 'HEAD' ? bodyResolved : undefined,
               signal: controller.signal,
             });
             const textBody = await resp.text();
-            let parsedBody: unknown = textBody.slice(0, 500);
+            const cappedBody = textBody.slice(0, 10000);
+            let parsedBody: unknown = cappedBody;
             try {
-              parsedBody = JSON.parse(textBody);
+              parsedBody = JSON.parse(cappedBody);
             } catch {
-              // plain text
+              // Keep non-JSON responses as bounded text.
+            }
+            if (!resp.ok && failOnStatus) {
+              const detail = typeof parsedBody === 'string' ? parsedBody.slice(0, 400) : JSON.stringify(parsedBody).slice(0, 400);
+              throw new Error(`HTTP Request failed with status ${resp.status} ${resp.statusText}: ${detail}`);
             }
             output = {
               mode: 'live',
               method,
-              targetUrl: urlCheck.normalizedUrl,
+              targetUrl: finalUrlCheck.normalizedUrl,
+              requestHeaders: safeHeaderPreview,
               httpStatus: resp.status,
               ok: resp.ok,
               response: parsedBody,
+              responseTruncated: textBody.length > 10000,
+              durationMs: Math.max(1, Date.now() - startMs),
             };
           } finally {
             clearTimeout(timer);
@@ -1587,8 +1629,11 @@ export async function executeWorkflowGraphRun(
           output = {
             mode: 'dry_run',
             method,
-            targetUrl: urlCheck.normalizedUrl,
+            targetUrl: finalUrlCheck.normalizedUrl,
+            requestHeaders: safeHeaderPreview,
             bodyPreview: bodyResolved,
+            timeoutMs,
+            failOnStatus,
           };
         }
       } else if (node.kind === 'telegram_notify') {
