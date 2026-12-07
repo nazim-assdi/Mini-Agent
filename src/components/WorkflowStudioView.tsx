@@ -1994,6 +1994,19 @@ export function WorkflowStudioView({
               </div>
             )}
 
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-[#0B0F17] p-1">
+              <button
+                type="button"
+                onClick={() => setInspectorTab('parameters')}
+                className={`rounded-md px-3 py-2 text-xs font-semibold transition ${inspectorTab === 'parameters' ? 'bg-blue-600/20 text-blue-200' : 'text-slate-500 hover:text-slate-200'}`}
+              >Parameters</button>
+              <button
+                type="button"
+                onClick={() => setInspectorTab('settings')}
+                className={`rounded-md px-3 py-2 text-xs font-semibold transition ${inspectorTab === 'settings' ? 'bg-blue-600/20 text-blue-200' : 'text-slate-500 hover:text-slate-200'}`}
+              >Settings</button>
+            </div>
+            {inspectorTab === 'parameters' ? (
             <div className="space-y-3">
               <div>
                 <label htmlFor="node-label-input" className="block text-xs text-slate-400 mb-1">
@@ -2127,6 +2140,86 @@ export function WorkflowStudioView({
                 );
               })}
             </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="node-notes" className="mb-1 block text-xs font-medium text-slate-400">Node notes</label>
+                  <textarea
+                    id="node-notes"
+                    value={selectedNode.notes || ''}
+                    onChange={(event) => updateSelectedNode({ notes: event.target.value })}
+                    rows={3}
+                    placeholder="Document what this node does, expected input, or why this step exists…"
+                    className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-2 text-xs leading-5 text-slate-100 outline-none focus:border-blue-500"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-500">Notes travel with n8n JSON exports.</p>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0B0F17] p-3 space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-200">Retry on failure</p>
+                    <p className="mt-0.5 text-[10px] leading-4 text-slate-500">Retry this node before applying its error policy. Use caution with non-idempotent actions.</p>
+                  </div>
+                  <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
+                    <span>Enable retries</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedNode.settings?.retryOnFail)}
+                      onChange={(event) => updateSelectedNodeSettings({ retryOnFail: event.target.checked })}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="node-max-tries" className="mb-1 block text-[10px] text-slate-500">Maximum attempts</label>
+                      <input
+                        id="node-max-tries"
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={selectedNode.settings?.maxTries ?? 3}
+                        onChange={(event) => updateSelectedNodeSettings({ maxTries: Math.min(5, Math.max(1, Number(event.target.value) || 1)) })}
+                        className="w-full rounded-lg border border-slate-800 bg-[#111823] px-2.5 py-2 text-xs text-slate-100 outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="node-retry-delay" className="mb-1 block text-[10px] text-slate-500">Retry delay (ms)</label>
+                      <input
+                        id="node-retry-delay"
+                        type="number"
+                        min={100}
+                        max={10000}
+                        step={100}
+                        value={selectedNode.settings?.waitBetweenTriesMs ?? 1000}
+                        onChange={(event) => updateSelectedNodeSettings({ waitBetweenTriesMs: Math.min(10000, Math.max(100, Number(event.target.value) || 100)) })}
+                        className="w-full rounded-lg border border-slate-800 bg-[#111823] px-2.5 py-2 text-xs text-slate-100 outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0B0F17] p-3 space-y-2">
+                  <label htmlFor="node-on-error" className="block text-xs font-semibold text-slate-200">On error</label>
+                  <select
+                    id="node-on-error"
+                    value={selectedNode.settings?.onError || 'stopWorkflow'}
+                    onChange={(event) => updateSelectedNodeSettings({ onError: event.target.value as NonNullable<WorkflowNodeData['settings']>['onError'] })}
+                    className="w-full rounded-lg border border-slate-800 bg-[#111823] px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500"
+                  >
+                    <option value="stopWorkflow">Stop workflow</option>
+                    <option value="continue">Continue with previous input</option>
+                    <option value="continueErrorOutput">Continue with error details</option>
+                  </select>
+                  <p className="text-[10px] leading-4 text-slate-500">Error details are included in downstream data for continued runs.</p>
+                  <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
+                    <span>Always output data</span>
+                    <input type="checkbox" checked={Boolean(selectedNode.settings?.alwaysOutputData)} onChange={(event) => updateSelectedNodeSettings({ alwaysOutputData: event.target.checked })} className="h-4 w-4 accent-blue-500"/>
+                  </label>
+                  <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
+                    <span>Execute once</span>
+                    <input type="checkbox" checked={Boolean(selectedNode.settings?.executeOnce)} onChange={(event) => updateSelectedNodeSettings({ executeOnce: event.target.checked })} className="h-4 w-4 accent-blue-500"/>
+                  </label>
+                </div>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-slate-800/80 space-y-2">
               <p className="text-xs font-medium text-slate-300">Connections</p>
