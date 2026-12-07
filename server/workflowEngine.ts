@@ -487,6 +487,45 @@ export function layoutWorkflowNodes(
   }));
 }
 
+function exportNodeSettings(settings: WorkflowNodeData['settings']): Record<string, unknown> | undefined {
+  if (!settings) return undefined;
+  const exported: Record<string, unknown> = {};
+  if (settings.alwaysOutputData !== undefined) exported.alwaysOutputData = settings.alwaysOutputData;
+  if (settings.executeOnce !== undefined) exported.executeOnce = settings.executeOnce;
+  if (settings.retryOnFail !== undefined) exported.retryOnFail = settings.retryOnFail;
+  if (settings.maxTries !== undefined) exported.maxTries = settings.maxTries;
+  if (settings.waitBetweenTriesMs !== undefined) exported.waitBetweenTries = settings.waitBetweenTriesMs;
+  if (settings.onError) {
+    exported.onError = settings.onError === 'continue'
+      ? 'continueRegularOutput'
+      : settings.onError;
+  }
+  return Object.keys(exported).length ? exported : undefined;
+}
+
+function importNodeSettings(raw: unknown): WorkflowNodeData['settings'] | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const settings = raw as Record<string, unknown>;
+  const rawOnError = String(settings.onError || 'stopWorkflow');
+  const onError: NonNullable<WorkflowNodeData['settings']>['onError'] =
+    rawOnError === 'continueRegularOutput' || rawOnError === 'continue'
+      ? 'continue'
+      : rawOnError === 'continueErrorOutput'
+        ? 'continueErrorOutput'
+        : 'stopWorkflow';
+  const imported: NonNullable<WorkflowNodeData['settings']> = {
+    onError,
+  };
+  if (settings.retryOnFail !== undefined) imported.retryOnFail = Boolean(settings.retryOnFail);
+  if (settings.maxTries !== undefined) imported.maxTries = Math.min(5, Math.max(1, Number(settings.maxTries) || 1));
+  if (settings.waitBetweenTries !== undefined || settings.waitBetweenTriesMs !== undefined) {
+    imported.waitBetweenTriesMs = Math.min(10000, Math.max(100, Number(settings.waitBetweenTries ?? settings.waitBetweenTriesMs) || 1000));
+  }
+  if (settings.alwaysOutputData !== undefined) imported.alwaysOutputData = Boolean(settings.alwaysOutputData);
+  if (settings.executeOnce !== undefined) imported.executeOnce = Boolean(settings.executeOnce);
+  return imported;
+}
+
 export function toN8nWorkflowJson(graph: WorkflowGraph): Record<string, unknown> {
   const nameById = new Map(graph.nodes.map((n) => [n.id, n.label]));
 
@@ -501,7 +540,7 @@ export function toN8nWorkflowJson(graph: WorkflowGraph): Record<string, unknown>
       parameters: node.config,
       ...(node.disabled ? { disabled: true } : {}),
       ...(node.notes ? { notes: node.notes } : {}),
-      ...(node.settings && Object.keys(node.settings).length ? { settings: node.settings } : {}),
+      ...(exportNodeSettings(node.settings) ? { settings: exportNodeSettings(node.settings) } : {}),
     };
   });
 
@@ -632,7 +671,7 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
       config?: Record<string, string | number | boolean>;
       subtitle?: string;
       notes?: string;
-      settings?: WorkflowNodeData['settings'];
+      settings?: Record<string, unknown>;
     }>;
     connections?: Record<
       string,
@@ -673,7 +712,7 @@ export function fromN8nWorkflowJson(rawInput: unknown): WorkflowGraph {
       config,
       ...(n.disabled ? { disabled: true } : {}),
       ...(typeof n.notes === 'string' ? { notes: n.notes } : {}),
-      ...(n.settings && typeof n.settings === 'object' ? { settings: n.settings } : {}),
+      ...(importNodeSettings(n.settings) ? { settings: importNodeSettings(n.settings) } : {}),
     };
   });
 
