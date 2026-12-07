@@ -70,7 +70,7 @@ export const WORKFLOW_NODE_CATALOG: NodeCatalogEntry[] = [
     kind: 'ai_classifier',
     category: 'ai',
     label: 'Text Classifier',
-    defaultSubtitle: 'Categorize intent via Gemini',
+    defaultSubtitle: 'Classify intent using the AI Gateway',
     n8nType: '@n8n/n8n-nodes-langchain.textClassifier',
     defaultConfig: {
       categories: 'Hot Lead, Support, Billing, Spam',
