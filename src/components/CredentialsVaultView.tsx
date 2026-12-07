@@ -98,7 +98,7 @@ export function CredentialsVaultView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save guardrails.');
       onRefreshSnapshot(data.snapshot);
-      setVaultBanner('Safety guardrails & HITL policies updated.');
+      setVaultBanner('Safety limits and approval settings updated.');
     } catch (err) {
       setVaultBanner(err instanceof Error ? err.message : 'Guardrail error.');
     } finally {
@@ -111,10 +111,10 @@ export function CredentialsVaultView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-100">
-            Encrypted Credentials Vault & Guardrails
+            Connect your apps & set safety limits
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Platform OAuth tokens and session cookies are encrypted server-side using AES-256-GCM and never returned unmasked.
+            Add the connection details for the services you want Mini Agent to use. Saved details are encrypted and hidden after you save them.
           </p>
         </div>
       </div>
@@ -131,7 +131,7 @@ export function CredentialsVaultView({
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
           <h3 className="font-display text-sm font-semibold text-slate-100">
-            Max Spend & Human-in-the-Loop Guardrails
+            Safety limits and approvals
           </h3>
         </div>
 
@@ -139,7 +139,7 @@ export function CredentialsVaultView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="guard-max-spend" className="block text-xs text-slate-400 mb-1">
-                Max Daily Meta Ad Spend Cap ($ USD)
+                Maximum daily ad budget (USD)
               </label>
               <input
                 id="guard-max-spend"
@@ -154,7 +154,7 @@ export function CredentialsVaultView({
 
             <div>
               <label htmlFor="guard-max-jobs" className="block text-xs text-slate-400 mb-1">
-                Max LinkedIn Easy Apply Submissions Per Run
+                Maximum job applications per run
               </label>
               <input
                 id="guard-max-jobs"
@@ -176,7 +176,7 @@ export function CredentialsVaultView({
                 onChange={(e) => setRequireHitlAds(e.target.checked)}
                 className="rounded border-slate-700 bg-[#0B0F17] text-blue-600"
               />
-              <span>Require HITL approval for Paid Ads</span>
+              <span>Ask me before paid ads are launched</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer">
@@ -186,7 +186,7 @@ export function CredentialsVaultView({
                 onChange={(e) => setRequireHitlJobs(e.target.checked)}
                 className="rounded border-slate-700 bg-[#0B0F17] text-blue-600"
               />
-              <span>Require HITL approval for Job Apply</span>
+              <span>Ask me before job applications are submitted</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer">
@@ -196,7 +196,7 @@ export function CredentialsVaultView({
                 onChange={(e) => setRequireHitlBulk(e.target.checked)}
                 className="rounded border-slate-700 bg-[#0B0F17] text-blue-600"
               />
-              <span>Require HITL approval for Bulk WhatsApp</span>
+              <span>Ask me before bulk WhatsApp messages are sent</span>
             </label>
           </div>
 
@@ -206,7 +206,7 @@ export function CredentialsVaultView({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition-colors"
           >
             {savingGuardrails && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Save Safety Policies</span>
+            <span>Save safety settings</span>
           </button>
         </form>
       </section>
