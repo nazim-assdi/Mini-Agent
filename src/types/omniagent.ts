@@ -171,7 +171,8 @@ export type WorkflowNodeKind =
   | 'sort_items'
   | 'limit_items'
   | 'aggregate_items'
-  | 'split_out';
+  | 'split_out'
+  | 'unsupported_node';
 
 export interface WorkflowNodeSettings {
   retryOnFail?: boolean;
