@@ -9,6 +9,7 @@ import {
   resolveExpressions,
   toN8nWorkflowJson,
   topologicalSortNodes,
+  validateWorkflowGraph,
   WORKFLOW_NODE_CATALOG,
 } from './workflowEngine.ts';
 import type { WorkflowEdge, WorkflowGraph, WorkflowNodeData } from '../src/types/omniagent.ts';
@@ -151,6 +152,54 @@ test('catalog includes practical data shaping nodes for common automation flows'
   for (const kind of ['filter_items', 'sort_items', 'limit_items', 'aggregate_items', 'split_out']) {
     assert.ok(WORKFLOW_NODE_CATALOG.some((entry) => entry.kind === kind), `Missing ${kind}`);
   }
+});
+
+test('workflow preflight detects missing triggers, cycles and risky actions without approval gates', () => {
+  const noTrigger: WorkflowGraph = {
+    id: 'wf_invalid',
+    name: 'No Trigger',
+    description: '',
+    active: true,
+    nodes: [{ ...sampleNodes[2] }],
+    edges: [],
+    lastExecution: null,
+    updatedAt: new Date().toISOString(),
+  };
+  const noTriggerIssues = validateWorkflowGraph(noTrigger);
+  assert.ok(noTriggerIssues.some((issue) => issue.severity === 'error' && issue.title === 'Missing trigger'));
+  assert.ok(noTriggerIssues.some((issue) => issue.severity === 'warning' && issue.title === 'Unconnected node'));
+
+  const risky: WorkflowGraph = {
+    id: 'wf_risky',
+    name: 'Risky action',
+    description: '',
+    active: true,
+    nodes: [
+      sampleNodes[0],
+      {
+        id: 'ads',
+        kind: 'meta_ad_campaign',
+        category: 'action',
+        label: 'Launch Campaign',
+        subtitle: 'Meta Ads',
+        position: { x: 300, y: 0 },
+        config: { dailyBudgetUsd: 25 },
+      },
+    ],
+    edges: [{ id: 'e_ads', source: 'n1', target: 'ads' }],
+    lastExecution: null,
+    updatedAt: new Date().toISOString(),
+  };
+  assert.ok(validateWorkflowGraph(risky).some((issue) => issue.title === 'Approval gate recommended'));
+
+  const cyclic: WorkflowGraph = {
+    ...risky,
+    edges: [
+      { id: 'e1', source: 'n1', target: 'ads' },
+      { id: 'e2', source: 'ads', target: 'n1' },
+    ],
+  };
+  assert.ok(validateWorkflowGraph(cyclic).some((issue) => issue.title === 'Circular connection'));
 });
 
 test('n8n JSON round-trip preserves node notes and retry/error settings', () => {
